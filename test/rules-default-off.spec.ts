@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as parties from '../src/store/parties'
 import { rulesAccess } from '../src/lib/rules'
 import { sweepRulesApproval } from '../src/lib/rules-sweep'
-import { handleAdminApi } from '../src/admin/api'
+import { adminApi } from './admin-helpers'
 import { getRulesGate } from '../src/store/rules'
 import { sweepStaleSessions } from '../src/store/rules'
 
@@ -67,7 +67,7 @@ it('runs the every-minute sweep over an ungated guild without touching it', asyn
 it('does not switch the gate on as a side effect of posting the Start button', async () => {
   const g = guild()
   const url = new URL(`https://p.test/admin/api/rules/post?guild=${g}`)
-  const res = await handleAdminApi(new Request(url, {
+  const res = await adminApi(new Request(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ channelId: '700000000000000001' }),
@@ -82,7 +82,7 @@ it('does not switch the gate on as a side effect of posting the Start button', a
 it('reports itself as not required until someone turns it on', async () => {
   const g = guild()
   const url = new URL(`https://p.test/admin/api/rules/status?guild=${g}`)
-  const body = await (await handleAdminApi(new Request(url), env, url, `1@${g}.discord.local`)).json<any>()
+  const body = await (await adminApi(new Request(url), env, url, `1@${g}.discord.local`)).json<any>()
   expect(body.enabled).toBe(false)
   expect(body.defaultRequired).toBe(false)
   expect(body.counts).toEqual({ total: 0, approved: 0 })

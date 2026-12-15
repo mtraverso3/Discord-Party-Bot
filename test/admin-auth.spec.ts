@@ -102,6 +102,15 @@ describe('admin allow-list store', () => {
     expect(consumed?.guildId).toBe(GUILD)
     expect(await consumeAdminLinkToken(env.DB, token)).toBeNull()
   })
+
+  it('stores magic-link tokens hashed, so a stored value cannot sign in', async () => {
+    const token = generateAdminToken()
+    await writeAdminLinkToken(env.DB, token, { guildId: GUILD, userId: '223', displayName: 'Hash' })
+    const row = await env.DB.prepare("SELECT token FROM admin_link_tokens WHERE user_id = '223'").first<{ token: string }>()
+    expect(row!.token).not.toBe(token)
+    expect(await consumeAdminLinkToken(env.DB, row!.token)).toBeNull()
+    expect((await consumeAdminLinkToken(env.DB, token))?.userId).toBe('223')
+  })
 })
 
 describe('/auth/login', () => {

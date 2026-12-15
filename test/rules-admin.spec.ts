@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { handleAdminApi } from '../src/admin/api'
+import { adminApi } from './admin-helpers'
 import { handleAdmin } from '../src/admin'
 import {
   approveManually, getMember, getRulesConfig, getRulesGate, memberHistory, publishRulesConfig, saveRulesGate,
@@ -29,7 +29,7 @@ afterEach(() => { globalThis.fetch = original })
 
 function call(path: string, guildId: string, method = 'GET', body?: unknown, email = `12345@${guildId}.discord.local`) {
   const url = new URL(`https://party.example.test/admin/api/rules/${path}?guild=${guildId}`)
-  return handleAdminApi(
+  return adminApi(
     new Request(url, {
       method,
       headers: { 'Content-Type': 'application/json' },
@@ -239,7 +239,7 @@ it('rejects unknown routes and cross-origin writes', async () => {
   expect((await call('nope', g)).status).toBe(404)
 
   const url = new URL(`https://party.example.test/admin/api/rules/connect?guild=${g}`)
-  const res = await handleAdminApi(
+  const res = await adminApi(
     new Request(url, { method: 'POST', headers: { 'Content-Type': 'application/json', origin: 'https://evil.test' }, body: '{}' }),
     env, url, `12345@${g}.discord.local`,
   )

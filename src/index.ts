@@ -71,6 +71,12 @@ export default {
     const ts = req.headers.get('x-signature-timestamp')
 
     if (!sig || !ts) return new Response('Missing signature', { status: 401 })
+    // A well-formed Ed25519 signature is 64 bytes of hex. The timestamp is
+    // signed with the body, so refusing stale ones stops a captured
+    // interaction from being replayed later.
+    if (!/^[0-9a-f]{128}$/i.test(sig) || !freshTimestamp(ts)) {
+      return new Response('Invalid signature', { status: 401 })
+    }
     if (!(await verifyDiscordSignature(env.DISCORD_PUBLIC_KEY, sig, ts, body))) {
       // Helps diagnose a misconfigured DISCORD_PUBLIC_KEY vs. random scanner traffic.
       console.warn('Rejected interaction with invalid signature')
@@ -162,6 +168,14 @@ function describeInteraction(interaction: any): Record<string, unknown> {
     out.options = Object.fromEntries(options.map(o => [o.name, o.value]))
   }
   return out
+}
+
+const SIGNATURE_MAX_AGE_S = 5 * 60
+
+/** Whether an X-Signature-Timestamp (unix seconds) is within five minutes of now. */
+function freshTimestamp(ts: string): boolean {
+  if (!/^\d{1,12}$/.test(ts)) return false
+  return Math.abs(Date.now() / 1000 - Number(ts)) <= SIGNATURE_MAX_AGE_S
 }
 
 async function verifyDiscordSignature(

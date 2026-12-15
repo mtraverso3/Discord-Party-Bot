@@ -125,6 +125,10 @@ export interface AppBindings extends Record<string, unknown> {
   // Optional — only required for the /admin/* UI. When unset, /admin returns 503.
   CF_ACCESS_TEAM?: string   // e.g. "mtraverso" (subdomain of cloudflareaccess.com)
   CF_ACCESS_AUD?: string    // Application AUD tag from the Access app
+  // Optional — comma-separated emails allowed in as super admins. When set,
+  // any other real email that gets through Access is refused; when unset,
+  // every real email Access lets through is a super admin.
+  SUPER_ADMIN_EMAILS?: string
   // Optional — enables the Discord-identity admin login (magic link → built-in
   // OIDC provider → Cloudflare Access). All required together; when any is
   // unset, /auth and /oidc return 503 and `/party admin` reports it disabled.

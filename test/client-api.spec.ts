@@ -197,6 +197,7 @@ describe('client party approve', () => {
     await closedPartyWithQueue('g25', 'LCU025')
     const token = await linkUser(OWNER, 'Owner', 'g25')
     expect((await req('POST', '/client/party/approve', { body: {}, token })).status).toBe(400)
+    expect((await req('POST', '/client/party/approve', { body: { userId: '../../1/members/2' }, token })).status).toBe(400)
 
     const loner = await linkUser(MEMBER, 'Member', 'g26')
     expect((await req('POST', '/client/party/approve', { body: { userId: QUEUED }, token: loner })).status).toBe(404)
@@ -461,20 +462,10 @@ describe('client token storage', () => {
     expect(results.map(r => r.token)).toEqual([await hashToken(token)])
   })
 
-  it('still accepts a token stored raw before hashing, and upgrades it', async () => {
-    const raw = 'c'.repeat(64)
-    const now = Date.now()
-    await env.DB.prepare(`
-      INSERT INTO client_tokens (token, user_id, guild_id, display_name, created_at, refreshed_at, expires_at)
-      VALUES (?1, 'legacy', 'g-legacy', 'Legacy', ?2, ?2, ?3)
-    `).bind(raw, now, now + 60_000).run()
-
-    expect((await req('GET', '/client/session', { token: raw })).status).toBe(200)
-    const row = await env.DB.prepare("SELECT token FROM client_tokens WHERE user_id = 'legacy'").first<{ token: string }>()
-    expect(row!.token).toBe(await hashToken(raw))
-    expect((await req('GET', '/client/session', { token: raw })).status).toBe(200)
-
-    expect((await req('DELETE', '/client/session', { token: raw })).status).toBe(200)
-    expect((await req('GET', '/client/session', { token: raw })).status).toBe(401)
+  it('rejects a stored hash presented as a token', async () => {
+    const token = await linkUser('100000000000000078', 'Hashed', 'g-hash')
+    const stored = await hashToken(token)
+    expect((await req('GET', '/client/session', { token: stored })).status).toBe(401)
+    expect((await req('GET', '/client/session', { token })).status).toBe(200)
   })
 })

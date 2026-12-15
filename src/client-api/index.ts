@@ -33,6 +33,9 @@ export { generateLinkCode, writeLinkCode, type LinkRecord } from '../store/clien
 // for a long-lived bearer token tied to the Discord user, so the client stays
 // linked across parties and restarts.
 
+/** A Discord user ID (snowflake). */
+const DISCORD_ID = /^\d{15,21}$/
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -339,6 +342,7 @@ async function addPartyMember(req: Request, env: AppBindings): Promise<Response>
   }
   const targetId = typeof body.userId === 'string' ? body.userId.trim() : ''
   if (!targetId) return json({ ok: false, error: 'userId is required.' }, 400)
+  if (!DISCORD_ID.test(targetId)) return json({ ok: false, error: 'userId must be a Discord user ID.' }, 400)
 
   const partyId = await parties.getUserPartyId(env.DB, rec.guildId, rec.userId)
   if (!partyId) return json({ ok: false, error: 'You are not in a party.' }, 404)
@@ -389,6 +393,7 @@ async function queueActionContext(
   }
   const targetId = typeof body.userId === 'string' ? body.userId.trim() : ''
   if (!targetId) return json({ ok: false, error: 'userId is required.' }, 400)
+  if (!DISCORD_ID.test(targetId)) return json({ ok: false, error: 'userId must be a Discord user ID.' }, 400)
 
   const partyId = await parties.getUserPartyId(env.DB, rec.guildId, rec.userId)
   if (!partyId) return json({ ok: false, error: 'You are not in a party.' }, 404)

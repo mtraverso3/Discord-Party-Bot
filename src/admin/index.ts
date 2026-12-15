@@ -18,7 +18,27 @@ function devAdminEmail(req: Request, env: AppBindings): string | null {
   return hostname === 'localhost' || hostname === '127.0.0.1' ? env.ADMIN_DEV_EMAIL : null
 }
 
+/**
+ * Headers on every /admin response: the dashboard may not be framed by
+ * another site (clickjacking), responses aren't MIME-sniffed, and URLs don't
+ * leak to other origins through Referer.
+ */
+const SECURITY_HEADERS: Record<string, string> = {
+  'Content-Security-Policy': "frame-ancestors 'none'",
+  'X-Frame-Options': 'DENY',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin',
+}
+
 export async function handleAdmin(req: Request, env: AppBindings): Promise<Response> {
+  const res = await routeAdmin(req, env)
+  // Responses from the assets binding have immutable headers; copy first.
+  const out = new Response(res.body, res)
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) out.headers.set(name, value)
+  return out
+}
+
+async function routeAdmin(req: Request, env: AppBindings): Promise<Response> {
   const url = new URL(req.url)
 
   const devEmail = devAdminEmail(req, env)
@@ -42,6 +62,9 @@ export async function handleAdmin(req: Request, env: AppBindings): Promise<Respo
   if (!jwt) return new Response('Forbidden — request did not come through Cloudflare Access', { status: 403 })
   const verify = await verifyAccessJwt(jwt, team, aud)
   if (!verify.ok) return new Response('Forbidden — invalid Access token', { status: 403 })
+  // Every person Access signs in carries an email. A token without one (an
+  // Access service token, say) must not fall through to super admin.
+  if (!verify.email) return new Response('Forbidden — Access token has no email', { status: 403 })
 
   if (url.pathname.startsWith('/admin/api/')) {
     return handleAdminApi(req, env, url, verify.email)
