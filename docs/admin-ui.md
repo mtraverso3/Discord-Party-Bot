@@ -71,7 +71,19 @@ Cloudflare Access makes you a **super admin**: you see and manage every guild,
 and you are the only one who can add or remove magic-link admins.
 **Magic-link admins** are added per guild on the **Admins** page and sign in via
 `/party admin`. They are scoped to the guild that granted them access, so they
-only ever see that server, and they cannot touch the allow-list.
+only ever see that server, and they cannot touch the allow-list. The allow-list
+is checked on every API call, so removing someone locks them out at once, even
+while their Cloudflare Access session is still valid.
+
+To pin super admin to specific people rather than to whoever the Access policy
+lets in, set a comma-separated list:
+
+```
+wrangler secret put SUPER_ADMIN_EMAILS   # e.g. you@example.com,cohost@example.com
+```
+
+With it set, any other real email is refused. Access tokens with no email at
+all (service tokens) are always refused.
 
 **How it works.** An allow-listed user runs `/party admin` in their guild and
 gets a single-use link. Opening it drops a signed 24-hour session cookie pinned

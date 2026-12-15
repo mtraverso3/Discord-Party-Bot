@@ -92,6 +92,7 @@ head_sampling_rate = 1
 # for the desktop client. Without it, the client shows champions from the local
 # champ-select session only.
 # Optional: CF_ACCESS_TEAM, CF_ACCESS_AUD — enable the /admin UI behind Access.
+# Optional: SUPER_ADMIN_EMAILS — comma-separated emails allowed in as super admins.
 # Optional (Discord admin login, see docs/admin-ui.md):
 #   PUBLIC_BASE_URL, ADMIN_SESSION_SECRET, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET,
 #   OIDC_PRIVATE_JWK (from scripts/gen-oidc-key.ts), and optionally

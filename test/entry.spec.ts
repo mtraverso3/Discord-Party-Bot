@@ -33,9 +33,9 @@ function ctx() {
 
 const testEnv = () => ({ ...env, DISCORD_PUBLIC_KEY: publicKeyHex })
 
-async function signed(body: unknown, opts: { tamper?: boolean; noHeaders?: boolean } = {}) {
+async function signed(body: unknown, opts: { tamper?: boolean; noHeaders?: boolean; ageSeconds?: number } = {}) {
   const text = JSON.stringify(body)
-  const timestamp = String(Math.floor(Date.now() / 1000))
+  const timestamp = String(Math.floor(Date.now() / 1000) - (opts.ageSeconds ?? 0))
   const sig = new Uint8Array(await crypto.subtle.sign('Ed25519', keys.privateKey, new TextEncoder().encode(timestamp + text)))
   const hex = [...sig].map(b => b.toString(16).padStart(2, '0')).join('')
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
@@ -54,6 +54,11 @@ describe('interactions endpoint', () => {
     const res = await worker.fetch(await signed({ type: 1 }), testEnv(), ctx())
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ type: 1 })
+  })
+
+  it('refuses a correctly signed interaction whose timestamp is stale', async () => {
+    expect((await worker.fetch(await signed({ type: 1 }, { ageSeconds: 10 * 60 }), testEnv(), ctx())).status).toBe(401)
+    expect((await worker.fetch(await signed({ type: 1 }, { ageSeconds: 60 }), testEnv(), ctx())).status).toBe(200)
   })
 
   it('refuses unsigned and tampered requests', async () => {

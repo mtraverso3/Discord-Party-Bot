@@ -11,6 +11,11 @@ export interface AdminUser {
   addedAt: number
 }
 
+import { hashToken } from './clientAuth'
+
+// Magic-link tokens and OIDC codes are stored as their SHA-256, like client
+// tokens, so a copy of the table can't be used to sign in.
+
 const LINK_TTL_MS = 24 * 60 * 60 * 1000   // magic links: 24h to click, single use
 const CODE_TTL_MS = 5 * 60 * 1000          // OIDC auth codes: 5 minutes, single use
 
@@ -91,7 +96,7 @@ export async function writeAdminLinkToken(
 ): Promise<void> {
   await db.prepare(
     'INSERT INTO admin_link_tokens (token, guild_id, user_id, display_name, expires_at) VALUES (?1, ?2, ?3, ?4, ?5)',
-  ).bind(token, rec.guildId, rec.userId, rec.displayName, Date.now() + LINK_TTL_MS).run()
+  ).bind(await hashToken(token), rec.guildId, rec.userId, rec.displayName, Date.now() + LINK_TTL_MS).run()
 }
 
 /** Consume a magic-link token (single use); null if unknown or expired. */
@@ -99,7 +104,7 @@ export async function consumeAdminLinkToken(
   db: D1Database, token: string,
 ): Promise<{ guildId: string; userId: string; displayName: string } | null> {
   const row = await db.prepare('DELETE FROM admin_link_tokens WHERE token = ?1 AND expires_at > ?2 RETURNING *')
-    .bind(token, Date.now())
+    .bind(await hashToken(token), Date.now())
     .first<{ guild_id: string; user_id: string; display_name: string }>()
   return row ? { guildId: row.guild_id, userId: row.user_id, displayName: row.display_name } : null
 }
@@ -124,14 +129,14 @@ export async function writeOidcCode(db: D1Database, code: string, rec: OidcCodeR
     INSERT INTO oidc_codes (code, guild_id, user_id, display_name, nonce, code_challenge, redirect_uri, expires_at)
     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
   `).bind(
-    code, rec.guildId, rec.userId, rec.displayName, rec.nonce, rec.codeChallenge, rec.redirectUri, Date.now() + CODE_TTL_MS,
+    await hashToken(code), rec.guildId, rec.userId, rec.displayName, rec.nonce, rec.codeChallenge, rec.redirectUri, Date.now() + CODE_TTL_MS,
   ).run()
 }
 
 /** Consume an OIDC auth code (single use); null if unknown or expired. */
 export async function consumeOidcCode(db: D1Database, code: string): Promise<OidcCodeRecord | null> {
   const row = await db.prepare('DELETE FROM oidc_codes WHERE code = ?1 AND expires_at > ?2 RETURNING *')
-    .bind(code, Date.now())
+    .bind(await hashToken(code), Date.now())
     .first<{ guild_id: string; user_id: string; display_name: string; nonce: string | null; code_challenge: string | null; redirect_uri: string }>()
   return row ? {
     guildId: row.guild_id,

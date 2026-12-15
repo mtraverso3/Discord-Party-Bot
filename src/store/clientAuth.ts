@@ -74,14 +74,13 @@ export async function createClientToken(db: D1Database, link: LinkRecord): Promi
 export async function resolveClientToken(db: D1Database, token: string): Promise<TokenRecord | null> {
   const now = Date.now()
   const hashed = await hashToken(token)
-  // Tokens issued before hashing are still stored raw; upgrade them on first use.
-  const row = await db.prepare('SELECT * FROM client_tokens WHERE token IN (?1, ?2) AND expires_at > ?3')
-    .bind(hashed, token, now)
+  // Match on the hash only. Stored hashes have the same shape as tokens, so
+  // also accepting a raw match would let anyone holding a copy of this table
+  // use a stored hash as a token.
+  const row = await db.prepare('SELECT * FROM client_tokens WHERE token = ?1 AND expires_at > ?2')
+    .bind(hashed, now)
     .first<{ token: string; user_id: string; guild_id: string; display_name: string; created_at: number; refreshed_at: number }>()
   if (!row) return null
-  if (row.token === token) {
-    await db.prepare('UPDATE client_tokens SET token = ?2 WHERE token = ?1').bind(token, hashed).run()
-  }
 
   if (now - row.refreshed_at > TOKEN_REFRESH_INTERVAL_MS) {
     await db.prepare('UPDATE client_tokens SET refreshed_at = ?2, expires_at = ?3 WHERE token = ?1')
@@ -97,7 +96,7 @@ export async function resolveClientToken(db: D1Database, token: string): Promise
 }
 
 export async function deleteClientToken(db: D1Database, token: string): Promise<void> {
-  await db.prepare('DELETE FROM client_tokens WHERE token IN (?1, ?2)').bind(await hashToken(token), token).run()
+  await db.prepare('DELETE FROM client_tokens WHERE token = ?1').bind(await hashToken(token)).run()
 }
 
 /** Cron cleanup: purge expired link codes and client tokens. */

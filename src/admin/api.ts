@@ -8,7 +8,7 @@ import { enabledGames, gameAllowed, getGuildSettings, isKnownGame, sanitizeSetti
 import { createTemplate, deleteTemplate, getTemplate, getTemplates, updateTemplate } from '../store/templates'
 import { appendAudit, getAudit } from '../store/audit'
 import { getRulesGate } from '../store/rules'
-import { addAdmin, getAdminDisplayName, listAdmins, removeAdmin } from '../store/adminAuth'
+import { addAdmin, getAdminDisplayName, isAdmin, listAdmins, removeAdmin } from '../store/adminAuth'
 import * as history from '../store/history'
 import * as games from '../store/games'
 import * as notes from '../store/notes'
@@ -51,6 +51,19 @@ export function adminIdentity(env: AppBindings, email?: string): AdminIdentity {
   return m ? { superAdmin: false, userId: m[1], guildId: m[2] } : { superAdmin: true }
 }
 
+/**
+ * Whether a real (non-synthetic) Access email may act as a super admin. With
+ * SUPER_ADMIN_EMAILS set, only the listed addresses may; unset keeps the
+ * original behaviour of trusting whoever the Access policy lets through.
+ */
+function superAdminAllowed(env: AppBindings, email?: string): boolean {
+  const list = env.SUPER_ADMIN_EMAILS
+  if (!list?.trim()) return true
+  if (!email) return false
+  const allowed = list.split(',').map(e => e.trim().toLowerCase()).filter(Boolean)
+  return allowed.includes(email.toLowerCase())
+}
+
 // Routes that make one Discord API call per user they're asked about.
 const FANOUT_ROUTE = /^\/admin\/api\/(members(\/resolve|\/avatars)?|parties\/[^/]+\/voice)$/
 
@@ -90,11 +103,21 @@ export async function handleAdminApi(req: Request, env: AppBindings, url: URL, e
     return json({ error: 'guild query param required' }, 400)
   }
 
+  if (identity.superAdmin && !superAdminAllowed(env, email)) {
+    return json({ error: 'Forbidden — not on the super admin list' }, 403)
+  }
+
   // Magic-link admins are pinned to the single guild that minted their link.
   // Super admins (real CF Access email) are unrestricted — the status quo.
   if (!identity.superAdmin) {
     if (guildId && guildId !== identity.guildId) {
       return json({ error: 'Forbidden — outside your guild' }, 403)
+    }
+    // The allow-list is also checked at login, but Cloudflare Access keeps
+    // its own session for hours after that. Check on every call so removing
+    // someone takes effect at once rather than when that session ends.
+    if (!(await isAdmin(env.DB, identity.guildId!, identity.userId!))) {
+      return json({ error: 'Forbidden — no longer on this server’s admin allow-list' }, 403)
     }
     // Managing the allow-list (adding/removing admins) is reserved to super admins.
     const isAdminMutation = path === '/admins' && method === 'POST'
@@ -179,7 +202,7 @@ export async function handleAdminApi(req: Request, env: AppBindings, url: URL, e
     if (um) {
       const userId = um[1]!
       const op = um[2] ?? ''
-      if (op === '' && method === 'GET') return await getUser(env, guildId!, userId)
+      if (op === '' && method === 'GET') return await getUser(env, guildId!, userId, identity.superAdmin)
       if (op === '/profile' && method === 'PATCH') return await patchUserProfile(env, guildId!, userId, body)
       if (op === '/history' && method === 'GET') return json(await history.listSessionsForUser(env.DB, guildId!, userId))
       if (op === '/games' && method === 'GET') return json(await games.listGamesForUser(env.DB, guildId!, userId))
@@ -556,12 +579,18 @@ async function voiceStatus(env: AppBindings, guildId: string, partyId: string): 
   return json({ voiceChannelId: party.voiceChannelId ?? null, states })
 }
 
-async function getUser(env: AppBindings, guildId: string, userId: string): Promise<Response> {
-  const [profile, partyId, member] = await Promise.all([
+async function getUser(env: AppBindings, guildId: string, userId: string, superAdmin: boolean): Promise<Response> {
+  const [globalProfile, partyId, member] = await Promise.all([
     getUserProfile(env.DB, userId),
     parties.getUserPartyId(env.DB, guildId, userId),
     getGuildMember(env.DISCORD_BOT_TOKEN, guildId, userId).catch(() => null),
   ])
+  // IGNs are global. An admin scoped to one guild sees them only for people
+  // this guild knows (a member now, or someone with party history here), not
+  // for any Discord ID they type in.
+  const knownHere = superAdmin || !!member?.user || !!partyId
+    || (await history.listSessionsForUser(env.DB, guildId, userId)).length > 0
+  const profile = knownHere ? globalProfile : { igns: {} }
 
   return json({
     userId,

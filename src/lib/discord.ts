@@ -1,5 +1,17 @@
 const BASE = 'https://discord.com/api/v10'
 
+/**
+ * A Discord ID as a URL path segment. IDs reach these helpers from request
+ * bodies and query strings, and the URL parser resolves `..`, so an ID like
+ * `../../<other guild>/members/<user>` would otherwise point the bot's own
+ * token at another guild. Real IDs are digits; anything that isn't a plain
+ * token is refused before a request is made.
+ */
+function seg(id: string): string {
+  if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error(`invalid Discord ID: ${JSON.stringify(id).slice(0, 40)}`)
+  return id
+}
+
 // Discord throttles per message and per channel, and an embed can take a burst
 // of edits (joins, BRB toggles, bumps) before something important like the
 // disband tombstone lands. Without this a 429 is just a failed request the
@@ -44,7 +56,7 @@ export async function postMessage(
   channelId: string,
   body: unknown,
 ): Promise<{ id: string; channel_id: string }> {
-  const res = await discordFetch(token, `/channels/${channelId}/messages`, {
+  const res = await discordFetch(token, `/channels/${seg(channelId)}/messages`, {
     method: 'POST',
     body: JSON.stringify(body),
   })
@@ -73,7 +85,7 @@ export async function editMessage(
   messageId: string,
   body: unknown,
 ): Promise<void> {
-  const res = await discordFetch(token, `/channels/${channelId}/messages/${messageId}`, {
+  const res = await discordFetch(token, `/channels/${seg(channelId)}/messages/${seg(messageId)}`, {
     method: 'PATCH',
     body: JSON.stringify(body),
   })
@@ -85,7 +97,7 @@ export async function deleteMessage(
   channelId: string,
   messageId: string,
 ): Promise<void> {
-  await discordFetch(token, `/channels/${channelId}/messages/${messageId}`, { method: 'DELETE' })
+  await discordFetch(token, `/channels/${seg(channelId)}/messages/${seg(messageId)}`, { method: 'DELETE' })
 }
 
 export interface ChannelMessage {
@@ -100,7 +112,7 @@ export async function getChannelMessages(
   channelId: string,
   limit: number,
 ): Promise<ChannelMessage[]> {
-  const res = await discordFetch(token, `/channels/${channelId}/messages?limit=${limit}`)
+  const res = await discordFetch(token, `/channels/${seg(channelId)}/messages?limit=${limit}`)
   if (!res.ok) throw new Error(`getChannelMessages failed: ${res.status}`)
   return res.json<ChannelMessage[]>()
 }
@@ -110,7 +122,7 @@ export async function getGuildMember(
   guildId: string,
   userId: string,
 ): Promise<{ user: { id: string; username: string; global_name?: string; avatar?: string | null }; nick?: string; avatar?: string | null }> {
-  const res = await discordFetch(token, `/guilds/${guildId}/members/${userId}`)
+  const res = await discordFetch(token, `/guilds/${seg(guildId)}/members/${seg(userId)}`)
   if (!res.ok) throw new Error(`getGuildMember failed: ${res.status}`)
   return res.json<any>()
 }
@@ -167,7 +179,7 @@ export async function getUserById(
   token: string,
   userId: string,
 ): Promise<{ id: string; username: string; global_name?: string } | null> {
-  const res = await discordFetch(token, `/users/${userId}`)
+  const res = await discordFetch(token, `/users/${seg(userId)}`)
   if (!res.ok) return null
   return res.json<any>()
 }
@@ -180,7 +192,7 @@ export async function searchGuildMembers(
 ): Promise<Array<{ user: { id: string; username: string; global_name?: string }; nick?: string }>> {
   const res = await discordFetch(
     token,
-    `/guilds/${guildId}/members/search?query=${encodeURIComponent(query)}&limit=${limit}`,
+    `/guilds/${seg(guildId)}/members/search?query=${encodeURIComponent(query)}&limit=${limit}`,
   )
   if (!res.ok) throw new Error(`searchGuildMembers failed: ${res.status}`)
   return res.json<any>()
@@ -199,7 +211,7 @@ export async function getGuildChannels(
   token: string,
   guildId: string,
 ): Promise<Array<{ id: string; name: string; type: number }>> {
-  const res = await discordFetch(token, `/guilds/${guildId}/channels`)
+  const res = await discordFetch(token, `/guilds/${seg(guildId)}/channels`)
   if (!res.ok) throw new Error(`getGuildChannels failed: ${res.status}`)
   return res.json<any>()
 }
@@ -210,7 +222,7 @@ export async function getUserVoiceChannel(
   guildId: string,
   userId: string,
 ): Promise<string | null> {
-  const res = await discordFetch(token, `/guilds/${guildId}/voice-states/${userId}`)
+  const res = await discordFetch(token, `/guilds/${seg(guildId)}/voice-states/${seg(userId)}`)
   if (res.status === 404) return null  // not connected to voice
   if (!res.ok) throw new Error(`getUserVoiceChannel failed: ${res.status}`)
   const state = await res.json<{ channel_id?: string | null }>()
