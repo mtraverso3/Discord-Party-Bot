@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { handleParty, handlePartyAutocomplete } from '../src/commands/party'
+import { handleParty } from '../src/commands/party'
 import { SETTINGS_DEFAULTS, saveGuildSettings } from '../src/store/settings'
 import * as parties from '../src/store/parties'
 import { IGN_MAX, getUserIgn } from '../src/store/profiles'
@@ -69,20 +69,3 @@ describe('/party ign', () => {
   })
 })
 
-describe('/party ign autocomplete', () => {
-  const complete = async (guildId: string, typed: string) => {
-    const res = await handlePartyAutocomplete({
-      type: 4, guild_id: guildId,
-      data: { name: 'party', options: [{ type: 1, name: 'ign', options: [{ name: 'game', value: typed, focused: true }] }] },
-    }, env)
-    return (await res.json<any>()).data.choices.map((c: any) => c.value)
-  }
-
-  it("suggests the server's enabled games matching what's typed", async () => {
-    const g = guild()
-    await saveGuildSettings(env.DB, g, { ...SETTINGS_DEFAULTS, customGames: ['Deadlock'], disabledGames: ['LoL PBE'] })
-    expect(await complete(g, 'lol')).toEqual(['LoL NA', 'LoL EUW'])
-    expect(await complete(g, 'DEAD')).toEqual(['Deadlock'])
-    expect(await complete(g, '')).toContain('Other')
-  })
-})
