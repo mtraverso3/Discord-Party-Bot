@@ -88,7 +88,8 @@ npm run dist       # portable Windows exe in release/
 ```
 
 Point the app at a different Worker with the `PARTYBOT_URL` environment
-variable.
+variable. It must be `https://`, or `http://` to `localhost` / `127.0.0.1` for
+a local `wrangler dev`; anything else is ignored.
 
 Architecture: the Electron main process owns all I/O — LCU discovery (process
 command line → port + auth token), LCU HTTPS calls, and the PartyBot Worker
