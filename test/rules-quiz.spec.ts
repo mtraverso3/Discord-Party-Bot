@@ -39,11 +39,13 @@ function context(guildId: string, customId: string, userId = MEMBER) {
   const c: any = {
     env,
     sent,
-    interaction: { guild_id: guildId, data: { custom_id: customId }, member: { user: { id: userId, username: 'member' } } },
+    interaction: { guild_id: guildId, data: { custom_id: 'rules' }, member: { user: { id: userId, username: 'member' } } },
+    ref: { custom_value: customId },
     followup: (payload: any) => { sent.push(payload); return payload },
-    resUpdate: (payload: any) => { sent.push(payload); return payload },
+    res: (payload: any) => { sent.push(payload); return payload },
   }
-  c.ephemeral = () => c
+  c.update = () => c
+  c.flags = () => c
   c.resDefer = async (fn: any) => fn(c)
   return c
 }
@@ -53,7 +55,7 @@ const lastText = (c: any) => c.sent.at(-1)?.content ?? ''
 /**
  * The payload a handler actually receives for the button showing `label`.
  * discord-hono routes on the part before the first ';' and hands the handler
- * only what follows, so the fixture drops it the same way.
+ * what follows as c.ref.custom_value, so the fixture drops the prefix the same way.
  */
 function buttonFor(c: any, label: string): string {
   for (const row of c.sent.at(-1)?.components ?? []) {

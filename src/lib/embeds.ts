@@ -53,7 +53,7 @@ export function buildPartyEmbed(party: PartyData, rulesEnforced = party.rulesReq
 
   const embed = {
     title: party.name,
-    description: party.description || null,
+    description: party.description || undefined,
     color: embedColor(party),
     fields: [] as EmbedField[],
     footer: {

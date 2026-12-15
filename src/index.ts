@@ -21,7 +21,11 @@ import { sweepRulesApproval } from './lib/rules-sweep'
 import { sweepStaleSessions } from './store/rules'
 import { refreshAugmentTextIfStale } from './lib/augment-text'
 
-const inner = new DiscordHono<AppEnv>()
+// discord-hono reads DISCORD_TOKEN by default; ours is DISCORD_BOT_TOKEN.
+// Without this, every c.followup (a REST call since v0.16) would throw.
+const inner = new DiscordHono<AppEnv>({
+  discordEnv: env => ({ TOKEN: env?.DISCORD_BOT_TOKEN }),
+})
   .command('party', handleParty)
   .component('party_join', handleJoinButton)
   .component('party_queue', handleQueueButton)
@@ -33,9 +37,10 @@ const inner = new DiscordHono<AppEnv>()
   .component(STEP_BUTTON, handleRulesStep)
   .component(PAGE_BUTTON, handleRulesPage)
   .modal('party_banlist', handleBanlistModal)
-  // party_create and party_edit are intentionally NOT registered here —
-  // discord-hono's ModalContext crashes on Components V2 Label components,
-  // so we intercept and dispatch the submits ourselves below.
+  // party_create and party_edit are intentionally NOT registered here: they
+  // were written when discord-hono (0.9) crashed on Label components, so we
+  // intercept and dispatch the submits ourselves below. 0.23 parses Labels,
+  // so these can move back onto the router.
 
 const HOUR = 60 * 60 * 1000
 

@@ -111,17 +111,17 @@ export function renderRulesPage(config: RulesConfig, page: number, approved: boo
 export async function handleRulesPage(c: ComponentContext<AppEnv>) {
   const guildId = c.interaction.guild_id!
   const { userId } = extractMemberInfo(c.interaction)
-  const page = parseInt((c.interaction.data as any).custom_id as string, 10)
+  const page = parseInt(c.ref.custom_value ?? '', 10)
   try {
     const [config, member] = await Promise.all([
       getRulesConfig(c.env.DB, guildId),
       getMember(c.env.DB, guildId, userId),
     ])
     const { flags: _flags, ...payload } = renderRulesPage(config, Number.isFinite(page) ? page : 0, member.state === 'approved')
-    return c.resUpdate(payload)
+    return c.update().res(payload)
   } catch (e) {
     console.error('rules page failed:', e)
-    return c.resUpdate({ content: 'Could not load that page. Try `/party rules read` again.', embeds: [], components: [] })
+    return c.update().res({ content: 'Could not load that page. Try `/party rules read` again.', embeds: [], components: [] })
   }
 }
 
@@ -238,7 +238,7 @@ export async function beginQuiz(env: AppBindings, guildId: string, userId: strin
 }
 
 export async function handleRulesStart(c: ComponentContext<AppEnv>) {
-  return c.ephemeral().resDefer(async (c) => {
+  return c.flags('EPHEMERAL').resDefer(async (c) => {
     checkFollowups(c, 'rules start')
     const guildId = c.interaction.guild_id
     if (!guildId) return c.followup({ content: 'Use this inside the server.', flags: 64 })
@@ -256,12 +256,12 @@ export async function handleRulesStart(c: ComponentContext<AppEnv>) {
 // ── Each step ────────────────────────────────────────────────────────────────
 
 export async function handleRulesStep(c: ComponentContext<AppEnv>) {
-  const raw = (c.interaction.data as any).custom_id as string
+  const raw = c.ref.custom_value ?? ''
   const [stepRaw, action = ''] = raw.split(';')
   const guildId = c.interaction.guild_id!
   const { userId } = extractMemberInfo(c.interaction)
 
-  const stale = (message: string) => c.resUpdate({ content: message, embeds: [], components: [] })
+  const stale = (message: string) => c.update().res({ content: message, embeds: [], components: [] })
 
   try {
     const [session, member, config] = await Promise.all([
@@ -277,7 +277,7 @@ export async function handleRulesStep(c: ComponentContext<AppEnv>) {
       return stale('This rules check is no longer valid. Start a fresh one.')
     }
     // A click from an already-replaced render: ignore rather than double-advance.
-    if (Number(stepRaw) !== session.step) return c.resUpdate(renderStep(config, session))
+    if (Number(stepRaw) !== session.step) return c.update().res(renderStep(config, session))
 
     const next: RulesSession = { ...session, step: session.step + 1 }
 
@@ -288,7 +288,7 @@ export async function handleRulesStep(c: ComponentContext<AppEnv>) {
       }
     } else if (/^a\d+$/.test(action)) {   // an answer button, not 'agree'
       const picked = session.answers[Number(action.slice(1))]
-      if (!picked) return c.resUpdate(renderStep(config, session))
+      if (!picked) return c.update().res(renderStep(config, session))
       const question = config.questions[session.question]!
       // Each question is asked once and the run is graded at the end against
       // the server's passing score. The explanation is shown either way, so a
@@ -301,13 +301,13 @@ export async function handleRulesStep(c: ComponentContext<AppEnv>) {
       next.answers = shuffleAnswers(config, next.question)
     } else if (action === 'agree') {
       if (next.page < config.pages.length || next.question < config.questions.length) {
-        return c.resUpdate(renderStep(config, session))
+        return c.update().res(renderStep(config, session))
       }
       return await finish(c, guildId, userId, session, config)
     }
 
     await saveSession(c.env.DB, guildId, userId, next)
-    return c.resUpdate(renderStep(config, next))
+    return c.update().res(renderStep(config, next))
   } catch (e) {
     console.error('rules step failed:', e)
     return stale('That step could not finish. Start a fresh rules check.')
@@ -332,7 +332,7 @@ async function finish(
   const score = scoreOf(session, config)
   if (score < config.passingScore) {
     await clearSession(c.env.DB, guildId, userId)
-    return c.resUpdate({
+    return c.update().res({
       content: `**${session.correct} of ${config.questions.length} correct (${score}%).**`
         + ` This server asks for ${config.passingScore}%.`
         + '\nNothing is recorded against you. Run `/party rules quiz` to take it again.',
@@ -343,7 +343,7 @@ async function finish(
 
   const granted = await grantApproval(c.env.DB, guildId, userId, session.generation, config.version)
   if (!granted) {
-    return c.resUpdate({ content: 'This rules check is no longer valid. Start a fresh one.', embeds: [], components: [] })
+    return c.update().res({ content: 'This rules check is no longer valid. Start a fresh one.', embeds: [], components: [] })
   }
   await clearSession(c.env.DB, guildId, userId)
 
@@ -353,7 +353,7 @@ async function finish(
     `Checks passed: **${member.completions}**`,
     ...(member.revocations > 0 ? [`Revocations: **${member.revocations}**`] : []),
   ]
-  return c.resUpdate({
+  return c.update().res({
     content: `**Approved.** You can now join parties in this server.\n${parts.join(' · ')}`,
     embeds: [],
     components: [],

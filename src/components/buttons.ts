@@ -10,9 +10,9 @@ import { HELP_PAGES, buildHelpComponents, buildHelpEmbed } from '../lib/embeds'
 // ── Help paging (help_page;<n>) ───────────────────────────────────────────────
 
 export async function handleHelpPage(c: ComponentContext<AppEnv>) {
-  const raw = parseInt((c.interaction.data as any).custom_id as string, 10)
+  const raw = parseInt(c.ref.custom_value ?? '', 10)
   const page = Math.min(Math.max(raw || 1, 1), HELP_PAGES)
-  return c.resUpdate({
+  return c.update().res({
     embeds: [buildHelpEmbed(page)],
     components: buildHelpComponents(page),
   })
@@ -23,7 +23,7 @@ export async function handleHelpPage(c: ComponentContext<AppEnv>) {
 // queue atomically based on capacity and closed state at insert time.
 
 async function joinViaButton(c: ComponentContext<AppEnv>, fromQueueButton: boolean) {
-  const partyId = (c.interaction.data as any).custom_id as string
+  const partyId = c.ref.custom_value ?? ''
   const guildId = c.interaction.guild_id!
   const { userId, username, displayName } = extractMemberInfo(c.interaction)
 
@@ -70,19 +70,19 @@ async function joinViaButton(c: ComponentContext<AppEnv>, fromQueueButton: boole
 }
 
 export async function handleJoinButton(c: ComponentContext<AppEnv>) {
-  return c.ephemeral().resDefer(async (c) => joinViaButton(checkFollowups(c, 'join button'), false))
+  return c.flags('EPHEMERAL').resDefer(async (c) => joinViaButton(checkFollowups(c, 'join button'), false))
 }
 
 export async function handleQueueButton(c: ComponentContext<AppEnv>) {
-  return c.ephemeral().resDefer(async (c) => joinViaButton(checkFollowups(c, 'queue button'), true))
+  return c.flags('EPHEMERAL').resDefer(async (c) => joinViaButton(checkFollowups(c, 'queue button'), true))
 }
 
 // ── BRB button (party_away;<partyId>) ─────────────────────────────────────────
 
 export async function handleAwayButton(c: ComponentContext<AppEnv>) {
-  return c.ephemeral().resDefer(async (c) => {
+  return c.flags('EPHEMERAL').resDefer(async (c) => {
     checkFollowups(c, 'brb button')
-    const partyId = (c.interaction.data as any).custom_id as string
+    const partyId = c.ref.custom_value ?? ''
     const guildId = c.interaction.guild_id!
     const { userId } = extractMemberInfo(c.interaction)
 
@@ -110,9 +110,9 @@ export async function handleAwayButton(c: ComponentContext<AppEnv>) {
 // ── Leave button (party_leave;<partyId>) ──────────────────────────────────────
 
 export async function handleLeaveButton(c: ComponentContext<AppEnv>) {
-  return c.ephemeral().resDefer(async (c) => {
+  return c.flags('EPHEMERAL').resDefer(async (c) => {
     checkFollowups(c, 'leave button')
-    const partyId = (c.interaction.data as any).custom_id as string
+    const partyId = c.ref.custom_value ?? ''
     const guildId = c.interaction.guild_id!
     const { userId } = extractMemberInfo(c.interaction)
 
