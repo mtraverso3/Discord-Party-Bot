@@ -28,7 +28,7 @@ async function run(guildId: string, name: string, opts: Record<string, any> = {}
     },
     followup: (payload: any) => { sent.push(payload); return payload },
   }
-  c.ephemeral = () => c
+  c.flags = () => c
   c.res = (payload: any) => { sent.push(payload); return payload }
   c.resDefer = async (fn: any) => fn(c)
   await handleParty(c)

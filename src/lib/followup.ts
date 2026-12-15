@@ -6,12 +6,14 @@
 
 const MAX_RETRY_WAIT_MS = 5000
 
-type Followup = (data?: any, file?: any, retry?: number) => Promise<Response>
+type Followup = (...args: any[]) => Promise<any>
 
 /** Wraps `c.followup` in place; call it first thing inside a resDefer handler. */
 export function checkFollowups<C extends { followup: Followup }>(c: C, label: string): C {
-  const send = c.followup
-  c.followup = async (...args) => {
+  // followup is a class method in discord-hono >=0.12 (it reads private
+  // fields), so it must stay bound to the context when we wrap it.
+  const send = c.followup.bind(c)
+  c.followup = (async (...args: any[]) => {
     let res = await send(...args)
     if (!(res instanceof Response)) return res // test doubles hand back the payload
     if (res.status === 429) {
@@ -27,6 +29,6 @@ export function checkFollowups<C extends { followup: Followup }>(c: C, label: st
       console.error({ message: 'Discord followup failed', label, status: res.status, body: body.slice(0, 500) })
     }
     return res
-  }
+  }) as C['followup']
   return c
 }

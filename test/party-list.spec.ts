@@ -18,7 +18,7 @@ async function list(guildId: string) {
     },
     followup: (payload: any) => { sent.push(payload); return payload },
   }
-  c.ephemeral = () => c
+  c.flags = () => c
   c.resDefer = async (fn: any) => fn(c)
   await handleParty(c)
   return sent.at(-1)

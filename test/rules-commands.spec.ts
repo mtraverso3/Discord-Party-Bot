@@ -49,7 +49,7 @@ async function run(guildId: string, name: string, opts: Record<string, any> = {}
     },
     followup: (payload: any) => { sent.push(payload); return payload },
   }
-  c.ephemeral = () => c
+  c.flags = () => c
   c.res = (payload: any) => { sent.push(payload); return payload }
   c.resDefer = async (fn: any) => fn(c)
   await handleParty(c)
@@ -69,7 +69,7 @@ async function runRaw(guildId: string, name: string, permissions = NO_PERMS) {
     },
     followup: (payload: any) => { sent.push(payload); return payload },
   }
-  c.ephemeral = () => c
+  c.flags = () => c
   c.res = (payload: any) => { sent.push(payload); return payload }
   c.resDefer = async (fn: any) => fn(c)
   await handleParty(c)
@@ -240,11 +240,13 @@ describe('rules moderator commands', () => {
         env,
         interaction: {
           guild_id: guildId,
-          data: { custom_id: customId },
+          data: { custom_id: 'rules_page' },
           member: { user: { id: MOD, username: 'mod' }, permissions: NO_PERMS },
         },
-        resUpdate: (payload: any) => { sent.push(payload); return payload },
+        ref: { custom_value: customId },
+        res: (payload: any) => { sent.push(payload); return payload },
       }
+      c.update = () => c
       await handleRulesPage(c)
       return sent.at(-1)
     }
@@ -267,7 +269,7 @@ describe('rules moderator commands', () => {
         },
         followup: (p: any) => { sent.push(p); return p },
       }
-      c.ephemeral = () => c
+      c.flags = () => c
       c.res = (p: any) => { sent.push(p); return p }
       c.resDefer = async (fn: any) => fn(c)
       await handleParty(c)

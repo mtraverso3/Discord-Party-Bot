@@ -104,12 +104,14 @@ function context(g: string, who: string, customId: string, values: Record<string
   const sent: any[] = []
   const c: any = {
     env,
-    interaction: { guild_id: g, data: { custom_id: customId }, member: member(who) },
+    interaction: { guild_id: g, data: { custom_id: 'test' }, member: member(who) },
+    ref: { custom_value: customId },
+    var: values,
     followup: (p: any) => { sent.push(p); return p },
-    resUpdate: (p: any) => { sent.push(p); return p },
-    get: (key: string) => (key === 'custom_id' ? customId : values[key]),
+    res: (p: any) => { sent.push(p); return p },
   }
-  c.ephemeral = () => c
+  c.update = () => c
+  c.flags = () => c
   c.resDefer = async (fn: any) => fn(c)
   return { c, sent }
 }

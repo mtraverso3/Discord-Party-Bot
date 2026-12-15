@@ -1,7 +1,7 @@
 import { RULES_EXEMPT_WARNING, exemptFromRules, rulesAccess, rulesErrorMessage } from '../lib/rules'
 import { beginQuiz, changeApproval, formatStatus, postRulesMessage, renderRulesPage } from './rules'
 import { approveManually, getMember, getRulesConfig, getRulesGate, hasPublishedRules, memberHistory } from '../store/rules'
-import { Modal, TextInput, type CommandContext, type ModalContext } from 'discord-hono'
+import { makeLabel, makeModal, makeTextInput, type CommandContext, type ModalContext } from 'discord-hono'
 import type { AppBindings, AppEnv } from '../types'
 import {
   canModerateRules, createPartyAndEmbed, extractMemberInfo, extractResolvedUser, isGuildAdmin,
@@ -50,7 +50,7 @@ function peekRulesOption(c: CommandContext<AppEnv>): boolean | undefined {
 
 export async function handleParty(c: CommandContext<AppEnv>) {
   if (!c.interaction.guild_id) {
-    return c.ephemeral().res({ content: 'PartyBot only works inside a server.', flags: 64 })
+    return c.flags('EPHEMERAL').res({ content: 'PartyBot only works inside a server.', flags: 64 })
   }
 
   // Modal responses must be the immediate (non-deferred) reply.
@@ -59,7 +59,7 @@ export async function handleParty(c: CommandContext<AppEnv>) {
   if (peek.name === 'edit')    return await openEditModal(c)
   if (peek.name === 'banlist') return await openBanlistModal(c)
 
-  return c.ephemeral().resDefer(async (c) => {
+  return c.flags('EPHEMERAL').resDefer(async (c) => {
     const { name, opts } = sub(c)
     checkFollowups(c, `party ${name}`)
     const guildId = c.interaction.guild_id!
@@ -126,17 +126,17 @@ async function openCreateModal(c: CommandContext<AppEnv>) {
   ])
 
   if (existingPartyId) {
-    return c.ephemeral().res({ content: `You're already in party \`${existingPartyId}\`. Leave it or disband it first.`, flags: 64 })
+    return c.flags('EPHEMERAL').res({ content: `You're already in party \`${existingPartyId}\`. Leave it or disband it first.`, flags: 64 })
   }
   if (partyCount >= settings.maxParties) {
-    return c.ephemeral().res({ content: `There are already ${settings.maxParties} active parties. Wait for one to disband.`, flags: 64 })
+    return c.flags('EPHEMERAL').res({ content: `There are already ${settings.maxParties} active parties. Wait for one to disband.`, flags: 64 })
   }
 
   const wantsRules = peekRulesOption(c)
   if (wantsRules) {
     const gate = await getRulesGate(c.env.DB, guildId)
     if (!gate?.enabled) {
-      return c.ephemeral().res({
+      return c.flags('EPHEMERAL').res({
         content: "This server hasn't switched the rules check on. An admin turns it on in the dashboard, under **Rules & verification**.",
         flags: 64,
       })
@@ -386,23 +386,23 @@ async function openEditModal(c: CommandContext<AppEnv>) {
 
   const partyId = await parties.getUserPartyId(c.env.DB, guildId, userId)
   if (!partyId) {
-    return c.ephemeral().res({ content: "You're not in a party.", flags: 64 })
+    return c.flags('EPHEMERAL').res({ content: "You're not in a party.", flags: 64 })
   }
 
   const [party, settings] = await Promise.all([
     parties.getParty(c.env.DB, guildId, partyId),
     getGuildSettings(c.env.DB, guildId),
   ])
-  if (!party) return c.ephemeral().res({ content: 'Party not found.', flags: 64 })
+  if (!party) return c.flags('EPHEMERAL').res({ content: 'Party not found.', flags: 64 })
   if (party.ownerId !== userId) {
-    return c.ephemeral().res({ content: 'Only the party owner can edit the party.', flags: 64 })
+    return c.flags('EPHEMERAL').res({ content: 'Only the party owner can edit the party.', flags: 64 })
   }
 
   const rulesChange = peekRulesOption(c)
   if (rulesChange) {
     const gate = await getRulesGate(c.env.DB, guildId)
     if (!gate?.enabled) {
-      return c.ephemeral().res({
+      return c.flags('EPHEMERAL').res({
         content: "This server hasn't switched the rules check on. An admin turns it on in the dashboard, under **Rules & verification**.",
         flags: 64,
       })
@@ -837,37 +837,40 @@ async function openBanlistModal(c: CommandContext<AppEnv>) {
 
   const partyId = await parties.getUserPartyId(c.env.DB, guildId, userId)
   if (!partyId) {
-    return c.ephemeral().res({ content: "You're not in a party.", flags: 64 })
+    return c.flags('EPHEMERAL').res({ content: "You're not in a party.", flags: 64 })
   }
 
   const party = await parties.getParty(c.env.DB, guildId, partyId)
-  if (!party) return c.ephemeral().res({ content: 'Party not found.', flags: 64 })
+  if (!party) return c.flags('EPHEMERAL').res({ content: 'Party not found.', flags: 64 })
   if (party.ownerId !== userId) {
-    return c.ephemeral().res({ content: 'Only the party owner can set the banlist.', flags: 64 })
+    return c.flags('EPHEMERAL').res({ content: 'Only the party owner can set the banlist.', flags: 64 })
   }
 
-  const input = new TextInput('banlist', 'Banlist (one champion per line)', 'Multi')
+  const current = (party.banlist?.source ?? []).join('\n')
+  const input = makeTextInput('banlist', undefined, 2)
     .required(false)
     .max_length(2000)
     .placeholder('Aatrox\nAhri\nAkali\n...')
-  const current = (party.banlist?.source ?? []).join('\n')
   if (current) input.value(current)
 
+  // custom_value rides after the ';' in custom_id and comes back as c.ref.custom_value.
   return c.resModal(
-    new Modal('party_banlist', 'Edit party banlist').custom_id(partyId).row(input),
+    makeModal('party_banlist', 'Edit party banlist', [
+      makeLabel('Banlist (one champion per line)', input),
+    ]).custom_value(partyId),
   )
 }
 
 export async function handleBanlistModal(c: ModalContext<AppEnv>) {
-  return c.ephemeral().resDefer(async (c) => {
+  return c.flags('EPHEMERAL').resDefer(async (c) => {
     checkFollowups(c, 'banlist modal')
-    const partyId = c.get('custom_id') as string | undefined
+    const partyId = c.ref.custom_value
     const guildId = c.interaction.guild_id!
     const { userId } = extractMemberInfo(c.interaction)
 
     if (!partyId) return c.followup({ content: 'Missing party context.', flags: 64 })
 
-    const banlist = ((c as any).get('banlist') as string | undefined) ?? ''
+    const banlist = ((c.var as Record<string, unknown>)['banlist'] as string | undefined) ?? ''
     const result = await parties.setBanlist(c.env.DB, guildId, partyId, userId, banlist)
 
     if (result.status === 'not_found') return c.followup({ content: 'Party not found.', flags: 64 })

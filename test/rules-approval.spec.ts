@@ -273,10 +273,11 @@ describe('entry routes', () => {
     const followup = vi.fn()
     const c: any = {
       env,
-      interaction: { guild_id: guildId, data: { custom_id: id }, member: { user: { id: BAD, username: 'Bad' } } },
+      interaction: { guild_id: guildId, data: { custom_id: 'party_join' }, member: { user: { id: BAD, username: 'Bad' } } },
+      ref: { custom_value: id },
       followup,
     }
-    c.ephemeral = () => c
+    c.flags = () => c
     c.resDefer = async (fn: any) => fn(c)
     await handler(c)
     expect(followup).toHaveBeenCalledWith(expect.objectContaining({
