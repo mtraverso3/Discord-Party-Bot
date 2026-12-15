@@ -648,6 +648,10 @@ function createWindow(): void {
     if (url.startsWith('https://')) void shell.openExternal(url)
     return { action: 'deny' }
   })
+  // The app is one local page; it never navigates. Refusing every navigation
+  // keeps a stray link or redirect from replacing it with a remote page that
+  // would get the preload bridge.
+  win.webContents.on('will-navigate', (event) => event.preventDefault())
   void win.loadFile(join(__dirname, 'index.html'))
 }
 

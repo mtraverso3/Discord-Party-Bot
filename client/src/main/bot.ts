@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import type { KnownPlayer, TaggedPlayer } from '../shared/types'
 import type { LiveResult } from '../shared/live-cache'
 import { waitMessage, waitUntil } from '../shared/backoff'
+import { usableBotUrl } from '../shared/bot-url'
 
 const DEFAULT_BOT_URL = 'https://partybot.mtraverso.net'
 
@@ -50,8 +51,9 @@ function saveConfig(next: StoredConfig): void {
 }
 
 export function botUrl(): string {
-  return process.env.PARTYBOT_URL || loadConfig().botUrl || DEFAULT_BOT_URL
+  return usableBotUrl(process.env.PARTYBOT_URL) ?? usableBotUrl(loadConfig().botUrl) ?? DEFAULT_BOT_URL
 }
+
 
 export function linkState(): { linked: boolean; displayName?: string; userId?: string; botUrl: string } {
   const c = loadConfig()
