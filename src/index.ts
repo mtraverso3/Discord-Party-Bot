@@ -1,7 +1,7 @@
 import { DiscordHono } from 'discord-hono'
 import type { AppBindings, AppEnv } from './types'
 import {
-  handleBanlistModal, handleCreateModalRaw, handleEditModalRaw, handleParty, handlePartyAutocomplete,
+  handleBanlistModal, handleCreateModal, handleEditModal, handleParty, handlePartyAutocomplete,
 } from './commands/party'
 import { handleAwayButton, handleHelpPage, handleJoinButton, handleLeaveButton, handleQueueButton } from './components/buttons'
 import { PAGE_BUTTON, START_BUTTON, STEP_BUTTON, handleRulesPage, handleRulesStart, handleRulesStep } from './commands/rules'
@@ -27,6 +27,7 @@ const inner = new DiscordHono<AppEnv>({
   discordEnv: env => ({ TOKEN: env?.DISCORD_BOT_TOKEN }),
 })
   .command('party', handleParty)
+  .autocomplete('party', handlePartyAutocomplete)
   .component('party_join', handleJoinButton)
   .component('party_queue', handleQueueButton)
   .component('party_leave', handleLeaveButton)
@@ -37,10 +38,8 @@ const inner = new DiscordHono<AppEnv>({
   .component(STEP_BUTTON, handleRulesStep)
   .component(PAGE_BUTTON, handleRulesPage)
   .modal('party_banlist', handleBanlistModal)
-  // party_create and party_edit are intentionally NOT registered here: they
-  // were written when discord-hono (0.9) crashed on Label components, so we
-  // intercept and dispatch the submits ourselves below. 0.23 parses Labels,
-  // so these can move back onto the router.
+  .modal(CREATE_MODAL_PREFIX, handleCreateModal)
+  .modal(EDIT_MODAL_PREFIX, handleEditModal)
 
 const HOUR = 60 * 60 * 1000
 
@@ -88,28 +87,7 @@ export default {
     const updating = await maintenanceInteraction(env.DB, interaction.type)
     if (updating) return updating
 
-    // Autocomplete (the per-guild game list on /party ign) is answered here
-    // directly; it's a quick read and discord-hono has no handler for it.
-    if (interaction.type === 4 && interaction.data?.name === 'party') {
-      return handlePartyAutocomplete(interaction, env)
-    }
-
-    // Intercept /party create and /party edit modal submits — bypass
-    // discord-hono entirely. Ack with a deferred ephemeral now; the real work
-    // runs in waitUntil and edits the @original message via the webhook.
-    const modalId = interaction.type === 5 ? interaction.data?.custom_id : null
-    if (typeof modalId === 'string') {
-      if (modalId === CREATE_MODAL_PREFIX || modalId.startsWith(`${CREATE_MODAL_PREFIX};`)) {
-        ctx.waitUntil(handleCreateModalRaw(interaction, env))
-        return Response.json({ type: 5, data: { flags: 64 } })
-      }
-      if (modalId.startsWith(`${EDIT_MODAL_PREFIX};`)) {
-        ctx.waitUntil(handleEditModalRaw(interaction, env))
-        return Response.json({ type: 5, data: { flags: 64 } })
-      }
-    }
-
-    // Everything else goes through discord-hono. The body has already been
+    // Everything goes through discord-hono from here. The body has already been
     // consumed, so re-attach it on a fresh Request; signature stays valid
     // because we pass the same bytes and headers.
     return inner.fetch(

@@ -1,7 +1,7 @@
 import { RULES_EXEMPT_WARNING, exemptFromRules, rulesAccess, rulesErrorMessage } from '../lib/rules'
 import { beginQuiz, changeApproval, formatStatus, postRulesMessage, renderRulesPage } from './rules'
 import { approveManually, getMember, getRulesConfig, getRulesGate, hasPublishedRules, memberHistory } from '../store/rules'
-import { makeLabel, makeModal, makeTextInput, type CommandContext, type ModalContext } from 'discord-hono'
+import { makeLabel, makeModal, makeTextInput, type AutocompleteContext, type CommandContext, type ModalContext } from 'discord-hono'
 import type { AppBindings, AppEnv } from '../types'
 import {
   canModerateRules, createPartyAndEmbed, extractMemberInfo, extractResolvedUser, isGuildAdmin,
@@ -14,10 +14,9 @@ import { resolveGameName } from '../lib/games'
 import { generateLinkCode, writeLinkCode } from '../store/clientAuth'
 import { generateAdminToken, isAdmin, writeAdminLinkToken } from '../store/adminAuth'
 import { normalizeBaseUrl } from '../auth/session'
-import { editInteractionResponse } from '../lib/discord'
 import { checkFollowups } from '../lib/followup'
 import { buildHelpComponents, buildHelpEmbed, buildPartyEmbed } from '../lib/embeds'
-import { buildCreateModalJSON, buildEditModalJSON, createModalRules, parseCreateModalSubmit, parseEditModalCustomId, parseEditModalSubmit } from '../lib/modal'
+import { buildCreateModalJSON, buildEditModalJSON, createModalRules, parseEditModalValue, readModalFields, type ModalFields } from '../lib/modal'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -146,19 +145,25 @@ async function openCreateModal(c: CommandContext<AppEnv>) {
   return c.resModal(buildCreateModalJSON(displayName, settings, wantsRules))
 }
 
-// Invoked from src/index.ts after we verify the Discord signature ourselves —
-// see lib/modal.ts for why we bypass discord-hono's modal routing here.
-export async function handleCreateModalRaw(interaction: any, env: AppBindings): Promise<void> {
-  const reply = (content: string) =>
-    editInteractionResponse(env.DISCORD_APPLICATION_ID, interaction.token, { content })
+export async function handleCreateModal(c: ModalContext<AppEnv>) {
+  return c.flags('EPHEMERAL').resDefer(async (c) => {
+    checkFollowups(c, 'create modal')
+    await createFromModal(c.env, c.interaction, c.ref.custom_value, readModalFields(c.var), content => c.followup({ content }))
+  })
+}
 
+async function createFromModal(
+  env: AppBindings,
+  interaction: ModalContext<AppEnv>['interaction'],
+  customValue: string | undefined,
+  fields: ModalFields,
+  reply: (content: string) => Promise<unknown>,
+) {
   try {
-    const guildId = interaction.guild_id as string
-    const channelId = interaction.channel_id as string
+    const guildId = interaction.guild_id!
+    const channelId = interaction.channel_id!
     const { userId, username, displayName } = extractMemberInfo(interaction)
-
-    const requested = createModalRules(interaction.data?.custom_id ?? '')
-    const fields = parseCreateModalSubmit(interaction)
+    const requested = createModalRules(customValue)
 
     const maxSize = Number(fields.capacity)
     if (!Number.isInteger(maxSize) || maxSize < 2 || maxSize > 50) {
@@ -197,7 +202,7 @@ export async function handleCreateModalRaw(interaction: any, env: AppBindings): 
     const gated = result.party.rulesRequired ? ' Members must pass the rules check to join.' : ''
     return reply(`Party **${result.party.name}** created! (ID: \`${result.party.id}\`)${gated}` + warning)
   } catch (e) {
-    console.error('handleCreateModalRaw error:', e)
+    console.error('create modal error:', e)
     return reply(rulesErrorMessage(e) ?? 'Something went wrong.')
   }
 }
@@ -362,20 +367,19 @@ async function ign(c: CommandContext<AppEnv>, guildId: string, userId: string, o
  * Autocomplete for `/party ign game:` — the guild's enabled games, filtered by
  * what's typed so far. Returns the raw interaction response (type 8).
  */
-export async function handlePartyAutocomplete(interaction: any, env: AppBindings): Promise<Response> {
-  const guildId = interaction.guild_id as string | undefined
-  const subCmd = interaction.data?.options?.[0]
-  const focused = (subCmd?.options as any[] | undefined)?.find(o => o.focused)
+export async function handlePartyAutocomplete(c: AutocompleteContext<AppEnv>) {
+  const guildId = c.interaction.guild_id
+  const focused = c.focused
   let choices: { name: string; value: string }[] = []
-  if (guildId && subCmd?.name === 'ign' && focused?.name === 'game') {
+  if (guildId && c.sub.string === 'ign' && focused?.name === 'game') {
     const typed = String(focused.value ?? '').trim().toLowerCase()
-    const games = enabledGames(await getGuildSettings(env.DB, guildId))
+    const games = enabledGames(await getGuildSettings(c.env.DB, guildId))
     choices = games
       .filter(g => g.toLowerCase().includes(typed))
       .slice(0, 25)
       .map(g => ({ name: g, value: g }))
   }
-  return Response.json({ type: 8, data: { choices } })
+  return c.resAutocomplete(choices)
 }
 
 // ── /party edit (modal) ───────────────────────────────────────────────────────
@@ -412,18 +416,24 @@ async function openEditModal(c: CommandContext<AppEnv>) {
   return c.resModal(buildEditModalJSON(party, settings, rulesChange))
 }
 
-// Invoked from src/index.ts after we verify the Discord signature ourselves —
-// see lib/modal.ts for why we bypass discord-hono's modal routing here.
-export async function handleEditModalRaw(interaction: any, env: AppBindings): Promise<void> {
-  const reply = (content: string) =>
-    editInteractionResponse(env.DISCORD_APPLICATION_ID, interaction.token, { content })
+export async function handleEditModal(c: ModalContext<AppEnv>) {
+  return c.flags('EPHEMERAL').resDefer(async (c) => {
+    checkFollowups(c, 'edit modal')
+    await editFromModal(c.env, c.interaction, c.ref.custom_value, readModalFields(c.var), content => c.followup({ content }))
+  })
+}
 
+async function editFromModal(
+  env: AppBindings,
+  interaction: ModalContext<AppEnv>['interaction'],
+  customValue: string | undefined,
+  fields: ModalFields,
+  reply: (content: string) => Promise<unknown>,
+) {
   try {
-    const { partyId, rulesRequired } = parseEditModalCustomId(interaction.data.custom_id as string)
-    const guildId = interaction.guild_id as string
+    const { partyId, rulesRequired } = parseEditModalValue(customValue)
+    const guildId = interaction.guild_id!
     const { userId } = extractMemberInfo(interaction)
-
-    const fields = parseEditModalSubmit(interaction)
 
     // If the game changed, fetch every member's & queued user's IGN for the
     // new game so they refresh in the same write.
@@ -460,7 +470,7 @@ export async function handleEditModalRaw(interaction: any, env: AppBindings): Pr
       : ''
     return reply(`Party updated.${promotedNote}`)
   } catch (e) {
-    console.error('handleEditModalRaw error:', e)
+    console.error('edit modal error:', e)
     return reply(rulesErrorMessage(e) ?? 'Something went wrong.')
   }
 }

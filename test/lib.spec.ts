@@ -6,7 +6,7 @@ import { appendAudit, getAudit } from '../src/store/audit'
 import { IGN_MAX, findUserIdByRiotId, getIgnMap, getUserProfile, saveUserIgn } from '../src/store/profiles'
 import { randomId } from '../src/lib/id'
 import { timingSafeEqual } from '../src/lib/jwt'
-import { parseCreateModalSubmit } from '../src/lib/modal'
+import { createModalRules, parseEditModalValue, readModalFields } from '../src/lib/modal'
 import { checkFollowups } from '../src/lib/followup'
 import {
   createTemplate, deleteTemplate, getTemplate, getTemplates,
@@ -210,31 +210,27 @@ describe('user profiles and Riot ID lookup', () => {
 })
 
 describe('modal submit parsing', () => {
-  it('collects text inputs and selects from label-wrapped components', () => {
-    const interaction = {
-      data: {
-        components: [
-          { type: 18, component: { type: 4, custom_id: 'name', value: 'My Party' } },
-          { type: 18, component: { type: 4, custom_id: 'capacity', value: '10' } },
-          { type: 18, component: { type: 3, custom_id: 'game', values: ['Valorant'] } },
-          { type: 18, component: { type: 8, custom_id: 'voice-channel', values: ['123'] } },
-          { type: 1, components: [{ type: 4, custom_id: 'description', value: 'desc' }] },
-        ],
-      },
-    }
-    expect(parseCreateModalSubmit(interaction)).toEqual({
-      name: 'My Party',
-      description: 'desc',
-      capacity: '10',
-      game: 'Valorant',
-      voiceChannelId: '123',
+  it("reads text inputs and the first pick of each select from discord-hono's c.var", () => {
+    expect(readModalFields({
+      name: 'My Party', description: 'desc', capacity: '10',
+      game: ['Valorant'], 'voice-channel': ['123'],
+    })).toEqual({ name: 'My Party', description: 'desc', capacity: '10', game: 'Valorant', voiceChannelId: '123' })
+  })
+
+  it('returns empty strings for missing fields and empty selects', () => {
+    expect(readModalFields({ game: [] })).toEqual({
+      name: '', description: '', capacity: '', game: '', voiceChannelId: '',
     })
   })
 
-  it('returns empty strings for missing fields', () => {
-    expect(parseCreateModalSubmit({ data: { components: [] } })).toEqual({
-      name: '', description: '', capacity: '', game: '', voiceChannelId: '',
-    })
+  it('reads the rules toggle and party ID back out of the custom_value', () => {
+    expect(createModalRules(undefined)).toBeUndefined()
+    expect(createModalRules('')).toBeUndefined()
+    expect(createModalRules('rules')).toBe(true)
+    expect(createModalRules('norules')).toBe(false)
+    expect(parseEditModalValue('ABC123')).toEqual({ partyId: 'ABC123', rulesRequired: undefined })
+    expect(parseEditModalValue('ABC123;rules')).toEqual({ partyId: 'ABC123', rulesRequired: true })
+    expect(parseEditModalValue('ABC123;norules')).toEqual({ partyId: 'ABC123', rulesRequired: false })
   })
 })
 

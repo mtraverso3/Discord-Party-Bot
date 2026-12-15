@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import worker from '../src/index'
 import * as parties from '../src/store/parties'
 import { publishRulesConfig, saveRulesGate } from '../src/store/rules'
+import { SETTINGS_DEFAULTS, saveGuildSettings } from '../src/store/settings'
 
 // Interactions that go through discord-hono's router, end to end: a signed
 // request into the Worker, discord-hono's real Context, and the follow-up it
@@ -221,5 +222,163 @@ describe('banlist modal', () => {
       data: { name: 'party', options: [{ type: 1, name: 'banlist', options: [] }] },
     })
     expect(open.body.data.components[0].component.value).toBe('Ahri\nZed')
+  })
+})
+
+const command = (g: string, who: string, name: string, options: Array<{ name: string; value: unknown }> = []) =>
+  send({ type: 2, guild_id: g, channel_id: '760000000000000001', member: member(who), data: { name: 'party', options: [{ type: 1, name, options }] } })
+
+const text = (custom_id: string, value: string) => ({ type: 18, component: { type: 4, custom_id, value } })
+const pick = (type: number, custom_id: string, value?: string) =>
+  ({ type: 18, component: { type, custom_id, values: value ? [value] : [] } })
+
+const modalSubmit = (g: string, who: string, custom_id: string, fields: {
+  name?: string; description?: string; capacity?: string; game?: string; voice?: string
+}) => send({
+  type: 5, guild_id: g, channel_id: '760000000000000001', member: member(who),
+  data: {
+    custom_id,
+    components: [
+      text('name', fields.name ?? ''), text('description', fields.description ?? ''),
+      text('capacity', fields.capacity ?? '5'), pick(3, 'game', fields.game ?? 'Other'),
+      pick(8, 'voice-channel', fields.voice ?? '770000000000000001'),
+    ],
+  },
+})
+
+const lastReply = () => followups().at(-1)?.body.content as string
+
+describe('/party ign autocomplete', () => {
+  const complete = async (g: string, typed: string, sub = 'ign') => {
+    const { body } = await send({
+      type: 4, guild_id: g, member: member(OTHER),
+      data: { name: 'party', options: [{ type: 1, name: sub, options: [{ type: 3, name: 'game', value: typed, focused: true }] }] },
+    })
+    expect(body.type).toBe(8)
+    return body.data.choices.map((c: any) => c.value)
+  }
+
+  it("suggests the server's enabled games matching what's typed", async () => {
+    const g = guild()
+    await saveGuildSettings(env.DB, g, { ...SETTINGS_DEFAULTS, customGames: ['Deadlock'], disabledGames: ['LoL PBE'] })
+    expect(await complete(g, 'lol')).toEqual(['LoL NA', 'LoL EUW'])
+    expect(await complete(g, 'DEAD')).toEqual(['Deadlock'])
+    expect(await complete(g, '')).toContain('Other')
+  })
+
+  it('offers nothing for other subcommands', async () => {
+    expect(await complete(guild(), 'lol', 'join')).toEqual([])
+  })
+})
+
+describe('create modal', () => {
+  it('opens with five labelled fields and the default game picked', async () => {
+    const { body } = await command(guild(), OWNER, 'create')
+    expect(body.type).toBe(9)
+    expect(body.data.custom_id).toBe('party_create')
+    const [name, description, capacity, game, voice] = body.data.components
+    for (const c of body.data.components) expect(c.type).toBe(18)
+    expect(name.component).toMatchObject({ type: 4, custom_id: 'name', style: 1, value: 'user1\'s party', required: false, max_length: 100 })
+    expect(description.component).toMatchObject({ type: 4, custom_id: 'description', style: 2, required: false, max_length: 1000 })
+    expect(capacity.component).toMatchObject({ type: 4, custom_id: 'capacity', required: true, min_length: 1, max_length: 2 })
+    expect(game.component).toMatchObject({ type: 3, custom_id: 'game', min_values: 1, max_values: 1 })
+    expect(game.component.options.find((o: any) => o.default)).toMatchObject({ value: 'Other', label: 'Other' })
+    expect(voice.component).toEqual({ type: 8, custom_id: 'voice-channel', channel_types: [2], min_values: 1, max_values: 1 })
+  })
+
+  it('carries rules:True in the custom_id', async () => {
+    const g = guild()
+    await saveRulesGate(env.DB, g, { enabled: true })
+    const { body } = await command(g, OWNER, 'create', [{ name: 'rules', value: true }])
+    expect(body.data.custom_id).toBe('party_create;rules')
+  })
+
+  it('defers, then creates the party named after the owner when left blank', async () => {
+    const g = guild()
+    const { body } = await modalSubmit(g, OWNER, 'party_create', { capacity: '4' })
+    expect(body).toEqual({ type: 5, data: { flags: 64 } })
+    const [party] = await parties.listParties(env.DB, g)
+    expect(party).toMatchObject({ name: 'user1\'s party', maxSize: 4, game: 'Other', voiceChannelId: '770000000000000001' })
+    expect(lastReply()).toContain('created')
+    expect(followups()[0]!.auth).toBe('Bot test-token')
+  })
+
+  it('rejects a bad cap, a missing voice channel, and a disabled game', async () => {
+    const g = guild()
+    await modalSubmit(g, OWNER, 'party_create', { capacity: '1' })
+    expect(lastReply()).toContain('between 2 and 50')
+    await modalSubmit(g, OWNER, 'party_create', { voice: '' })
+    expect(lastReply()).toContain('voice channel')
+    await modalSubmit(g, OWNER, 'party_create', { game: 'Not A Game' })
+    expect(lastReply()).toContain('not enabled')
+    expect(await parties.listParties(env.DB, g)).toHaveLength(0)
+  })
+
+  it('refuses an owner who is already in a party', async () => {
+    const g = guild()
+    await makeParty(g)
+    await modalSubmit(g, OWNER, 'party_create', {})
+    expect(lastReply()).toContain('already in party')
+  })
+
+  it('reads the rules toggle back from the custom_id', async () => {
+    const g = guild()
+    // Gated by default here, so only the explicit 'norules' leaves it open.
+    await saveRulesGate(env.DB, g, { enabled: true, defaultRequired: true })
+    await modalSubmit(g, OWNER, 'party_create;norules', { name: 'Open door' })
+    expect((await parties.listParties(env.DB, g))[0]).toMatchObject({ name: 'Open door', rulesRequired: false })
+  })
+})
+
+describe('edit modal', () => {
+  it('opens prefilled, with the party ID in the custom_id', async () => {
+    const g = guild()
+    await makeParty(g)
+    await parties.updateParty(env.DB, g, 'RTR001', { requesterId: OWNER, voiceChannelId: '770000000000000009' })
+    const { body } = await command(g, OWNER, 'edit')
+    expect(body.type).toBe(9)
+    expect(body.data.custom_id).toBe('party_edit;RTR001')
+    const [name, , capacity, game, voice] = body.data.components
+    expect(name.component).toMatchObject({ custom_id: 'name', value: 'Router', required: true })
+    expect(capacity.component.value).toBe('5')
+    expect(game.component.options.find((o: any) => o.default).value).toBe('Other')
+    expect(voice.component.default_values).toEqual([{ id: '770000000000000009', type: 'channel' }])
+  })
+
+  it('carries rules:False in the custom_id', async () => {
+    const g = guild()
+    await makeParty(g)
+    await saveRulesGate(env.DB, g, { enabled: true })
+    const { body } = await command(g, OWNER, 'edit', [{ name: 'rules', value: false }])
+    expect(body.data.custom_id).toBe('party_edit;RTR001;norules')
+  })
+
+  it('lets the owner update the party', async () => {
+    const g = guild()
+    await makeParty(g)
+    const { body } = await modalSubmit(g, OWNER, 'party_edit;RTR001', { name: 'Renamed', capacity: '8', voice: '770000000000000003' })
+    expect(body).toEqual({ type: 5, data: { flags: 64 } })
+    expect(await parties.getParty(env.DB, g, 'RTR001')).toMatchObject({ name: 'Renamed', maxSize: 8, voiceChannelId: '770000000000000003' })
+    expect(lastReply()).toContain('Party updated')
+  })
+
+  it('refuses anyone else, and a cap below the member count', async () => {
+    const g = guild()
+    await makeParty(g)
+    await modalSubmit(g, OTHER, 'party_edit;RTR001', { name: 'Hijacked', capacity: '8' })
+    expect(lastReply()).toContain('Only the party owner')
+    await parties.joinParty(env.DB, g, 'RTR001', { userId: OTHER, username: OTHER, displayName: 'Other' })
+    await modalSubmit(g, OWNER, 'party_edit;RTR001', { name: 'Router', capacity: '1' })
+    expect((await parties.getParty(env.DB, g, 'RTR001'))!.maxSize).toBe(5)
+  })
+
+  it('applies the rules toggle from the custom_id', async () => {
+    const g = guild()
+    await parties.createParty(env.DB, {
+      id: 'RTR002', guildId: g, name: 'Gated', description: '', game: 'Other',
+      owner: { userId: OWNER, username: OWNER, displayName: 'Owner' }, maxSize: 5, rulesRequired: true,
+    })
+    await modalSubmit(g, OWNER, 'party_edit;RTR002;norules', { name: 'Gated', capacity: '5' })
+    expect((await parties.getParty(env.DB, g, 'RTR002'))!.rulesRequired).toBe(false)
   })
 })

@@ -61,10 +61,10 @@ describe('interactions endpoint', () => {
     expect((await worker.fetch(await signed({ type: 1 }, { tamper: true }), testEnv(), ctx())).status).toBe(401)
   })
 
-  it('answers /party ign autocomplete directly', async () => {
+  it('answers /party ign autocomplete', async () => {
     const res = await worker.fetch(await signed({
       type: 4, guild_id: guild(),
-      data: { name: 'party', options: [{ type: 1, name: 'ign', options: [{ name: 'game', value: 'lol', focused: true }] }] },
+      data: { name: 'party', options: [{ type: 1, name: 'ign', options: [{ type: 3, name: 'game', value: 'lol', focused: true }] }] },
     }), testEnv(), ctx())
     const body = await res.json<any>()
     expect(body.type).toBe(8)
