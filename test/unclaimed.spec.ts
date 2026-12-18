@@ -235,7 +235,7 @@ describe('Claim button and hand-off picker', () => {
     await parties.setEmbedMessage(env.DB, g, 'UNC001', 'msg1', 'chan')
   }
 
-  it('claims for whoever presses it, and announces the new host to the members', async () => {
+  it('claims for whoever presses it, updating the embed without posting anything new', async () => {
     const g = guild()
     await withEmbed(g, 3, [A])
     const { c, sent } = context(g, B, 'UNC001')
@@ -243,10 +243,8 @@ describe('Claim button and hand-off picker', () => {
     expect(sent.at(-1).content).toContain('now hosting')
     expect((await parties.getParty(env.DB, g, 'UNC001'))!.ownerId).toBe(B)
 
-    const announcement = posts.find(p => p.content?.includes('is now hosting'))
-    expect(announcement.content).toContain(`<@${B}>`)
-    expect(announcement.content).toContain(`<@${A}>`)
-    expect(announcement.allowed_mentions.users).toEqual([B, A])
+    // The live embed is edited in place; nothing new goes to the channel.
+    expect(posts).toEqual([])
   })
 
   it('follows the server claim policy, with hosts always allowed', async () => {
