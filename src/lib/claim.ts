@@ -3,7 +3,6 @@ import type { AppBindings, PartyData } from '../types'
 import * as parties from '../store/parties'
 import { canClaim, getGuildSettings } from '../store/settings'
 import { getUserIgn } from '../store/profiles'
-import { postMessage } from './discord'
 import { isPartyHost, trySyncEmbed } from './party'
 import { rulesAccess } from './rules'
 
@@ -12,8 +11,6 @@ import { rulesAccess } from './rules'
 
 export const HANDOFF_SELECT = 'party_handoff'
 
-const MENTION_LIMIT = 50
-
 export interface ClaimReply {
   content: string
   components?: APIActionRowComponent<APIStringSelectComponent>[]
@@ -21,8 +18,8 @@ export interface ClaimReply {
 
 /**
  * Run a claim for the user behind `interaction`. Checks the server's claim
- * policy, takes the party, refreshes the embed and announces the new host in
- * the party's channel. A host who can't take a full party is offered a picker
+ * policy, takes the party and edits its embed in place to show the new owner;
+ * nothing new is posted in the channel. A host who can't take a full party is offered a picker
  * to hand it to one of its members instead.
  */
 export async function claimFromInteraction(
@@ -63,7 +60,7 @@ export async function claimFromInteraction(
     return { content: `**${data.name}** is full, so you can't claim it from outside. Someone already in it can.` }
   }
 
-  await announceHost(env, result.data!, user.userId)
+  await trySyncEmbed(env, result.data)
   return {
     content: result.joined
       ? `You joined **${result.data!.name}** and are now hosting it.`
@@ -92,7 +89,7 @@ export async function handOffFromInteraction(
   if (result.status === 'not_in') return "That person isn't in the party any more."
   if (result.data?.ownerId !== toUserId) return 'Someone else just claimed it.'
 
-  await announceHost(env, result.data, toUserId)
+  await trySyncEmbed(env, result.data)
   return `<@${toUserId}> is now hosting **${result.data.name}**.`
 }
 
@@ -113,25 +110,5 @@ function handoffPicker(party: PartyData): ClaimReply {
         })),
       }],
     }],
-  }
-}
-
-/**
- * Refresh the embed and say who's hosting, under it in the party's channel.
- * People who joined an unclaimed party were waiting for exactly this, so the
- * members are pinged once. Best-effort: the claim has already happened.
- */
-async function announceHost(env: AppBindings, party: PartyData, hostId: string): Promise<void> {
-  await trySyncEmbed(env, party)
-  if (!party.embedChannelId) return
-  const others = party.members.map(m => m.userId).filter(id => id !== hostId).slice(0, MENTION_LIMIT)
-  try {
-    await postMessage(env.DISCORD_BOT_TOKEN, party.embedChannelId, {
-      content: `<@${hostId}> is now hosting **${party.name}**.`
-        + (others.length > 0 ? `\n${others.map(id => `<@${id}>`).join(' ')}` : ''),
-      allowed_mentions: { users: [hostId, ...others] },
-    })
-  } catch (e) {
-    console.warn(`claim announcement failed for party ${party.id} in guild ${party.guildId}:`, e)
   }
 }

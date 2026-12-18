@@ -35,8 +35,8 @@ so you can post several.
 - Who may claim is a dashboard setting (**Settings → Unclaimed parties**):
   anyone (the default), hosts and people in the party, or hosts only. Hosts
   can always claim.
-- When someone claims it, the bot says who is hosting under the embed and
-  pings the members once.
+- When someone claims it, the party message updates in place to show the new
+  owner. The bot posts nothing new in the channel.
 - Until then nobody can use the owner commands from Discord. Members can bump
   it, it can't be closed, and the dashboard can still manage it. It
   auto-disbands after 12 hours without activity.
