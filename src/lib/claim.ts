@@ -7,7 +7,7 @@ import { postMessage } from './discord'
 import { isPartyHost, trySyncEmbed } from './party'
 import { rulesAccess } from './rules'
 
-// Claiming an unclaimed party, shared by the 🙋 Claim button and /party claim.
+// Claiming an unclaimed party, shared by the Claim button and /party claim.
 // Both answer privately with what `claimFromInteraction` returns.
 
 export const HANDOFF_SELECT = 'party_handoff'
@@ -125,10 +125,9 @@ async function announceHost(env: AppBindings, party: PartyData, hostId: string):
   await trySyncEmbed(env, party)
   if (!party.embedChannelId) return
   const others = party.members.map(m => m.userId).filter(id => id !== hostId).slice(0, MENTION_LIMIT)
-  const joined = party.members.length
   try {
     await postMessage(env.DISCORD_BOT_TOKEN, party.embedChannelId, {
-      content: `🙋 <@${hostId}> is now hosting **${party.name}** (${joined} joined).`
+      content: `<@${hostId}> is now hosting **${party.name}**.`
         + (others.length > 0 ? `\n${others.map(id => `<@${id}>`).join(' ')}` : ''),
       allowed_mentions: { users: [hostId, ...others] },
     })
