@@ -7,6 +7,7 @@
 // the participants. Reports that never resolve are aged out to `failed`.
 
 import { RiotRateLimited, fetchMatch, matchIdForGame, platformForRegion } from '../lib/riot'
+import { log } from '../lib/telemetry'
 
 // Give up on a report the API never returns (custom games aren't indexed by
 // Match-v5 at all, so those will always age out — expected).
@@ -262,7 +263,7 @@ async function resolveGames(db: D1Database, riotApiKey: string, rows: GameRow[],
     const outcomes = await Promise.all(rows.slice(i, i + RESOLVE_CONCURRENCY).map(g => resolveOne(db, riotApiKey, g, now)))
     resolved += outcomes.filter(o => o === 'resolved').length
     if (outcomes.includes('rate-limited')) {
-      console.warn('Riot rate-limited the game resolver; the rest wait for the next sweep')
+      log.warn('Riot rate-limited the game resolver; the rest wait for the next sweep', { resolved, pending: rows.length - i })
       break
     }
   }

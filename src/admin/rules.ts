@@ -5,6 +5,7 @@ import {
   memberHistory, publishRulesConfig, saveRulesGate,
 } from '../store/rules'
 import { checkGuildChannels } from './channels'
+import { log } from '../lib/telemetry'
 
 /**
  * The dashboard's rules routes, backing the Rules & verification tab.
@@ -111,7 +112,7 @@ async function post(env: AppBindings, guildId: string, body: any): Promise<Respo
   try {
     await postRulesMessage(env, guildId, channelId)
   } catch (e) {
-    console.error('rules post failed:', e)
+    log.error('rules post failed', { guildId, channelId, error: e })
     return json({ error: "Could not post there — check the bot's permissions in that channel." }, 502)
   }
   await saveRulesGate(env.DB, guildId, { channelId })

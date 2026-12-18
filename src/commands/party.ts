@@ -18,6 +18,7 @@ import { checkFollowups } from '../lib/followup'
 import { buildHelpComponents, buildHelpEmbed, buildPartyEmbed } from '../lib/embeds'
 import { buildCreateModalJSON, buildEditModalJSON, parseCreateModalValue, parseEditModalValue, readModalFields, type ModalFields } from '../lib/modal'
 import { claimFromInteraction } from '../lib/claim'
+import { log } from '../lib/telemetry'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -98,7 +99,7 @@ export async function handleParty(c: CommandContext<AppEnv>) {
         default:        return await c.followup({ content: 'Unknown subcommand.', flags: 64 })
       }
     } catch (e) {
-      console.error('handleParty error:', e)
+      log.error('party command error', { guildId, error: e })
       return c.followup({ content: rulesErrorMessage(e) ?? 'Something went wrong. Please try again.', flags: 64 })
     }
   })
@@ -228,7 +229,7 @@ async function createFromModal(
     const warning = await exemptFromRules(env, guildId, userId, result.party.rulesRequired) ? RULES_EXEMPT_WARNING : ''
     return reply(`Party **${result.party.name}** created! (ID: \`${result.party.id}\`)${gated}` + warning)
   } catch (e) {
-    console.error('create modal error:', e)
+    log.error('create modal error', { guildId: interaction.guild_id, error: e })
     return reply(rulesErrorMessage(e) ?? 'Something went wrong.')
   }
 }
@@ -540,7 +541,7 @@ async function editFromModal(
       : ''
     return reply(`Party updated.${promotedNote}`)
   } catch (e) {
-    console.error('edit modal error:', e)
+    log.error('edit modal error', { guildId: interaction.guild_id, error: e })
     return reply(rulesErrorMessage(e) ?? 'Something went wrong.')
   }
 }
@@ -771,7 +772,7 @@ async function rulesPost(c: CommandContext<AppEnv>, guildId: string) {
   try {
     await postRulesMessage(c.env, guildId, gate.channelId)
   } catch (e) {
-    console.error('rules-post failed:', e)
+    log.error('rules post failed', { guildId, channelId: gate.channelId, error: e })
     return c.followup({ content: `Couldn't post in <#${gate.channelId}> — check the bot's permissions there.`, flags: 64 })
   }
   return c.followup({ content: `Posted the rules check in <#${gate.channelId}>.`, flags: 64 })

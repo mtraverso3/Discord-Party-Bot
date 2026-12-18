@@ -6,6 +6,7 @@ import { isAdmin } from '../store/adminAuth'
 import { randomId } from './id'
 import { deleteMessage, editMessage, getChannelMessages, postMessage } from './discord'
 import { buildDisbandedEmbed, buildPartyComponents, buildPartyEmbed, isPartyEmbedMessage } from './embeds'
+import { log } from './telemetry'
 
 // Orchestration that spans the store and the Discord API: posting/refreshing
 // party embeds and the create-party flow.
@@ -33,7 +34,7 @@ export async function trySyncEmbed(env: AppBindings, party: PartyData | undefine
   if (!party) return
   try { await syncEmbed(env, party) } catch (e) {
     // Usually the message was deleted manually; log so persistent failures show up.
-    console.warn(`syncEmbed failed for party ${party.id} in guild ${party.guildId}:`, e)
+    log.warn('syncEmbed failed', { guildId: party.guildId, partyId: party.id, error: e })
   }
 }
 
@@ -75,7 +76,7 @@ export async function tryMarkDisbanded(env: AppBindings, party: PartyData, reaso
     const found = await findPartyEmbedMessages(env, party, channelId)
     for (const id of found) if (!targets.includes(id)) targets.push(id)
   } catch (e) {
-    console.warn(`embed scan failed for party ${party.id} in guild ${party.guildId}:`, e)
+    log.warn('embed scan failed', { guildId: party.guildId, partyId: party.id, error: e })
   }
 
   let updated = 0
@@ -84,7 +85,7 @@ export async function tryMarkDisbanded(env: AppBindings, party: PartyData, reaso
       await editMessage(env.DISCORD_BOT_TOKEN, channelId, id, body)
       updated++
     } catch (e) {
-      console.warn(`markDisbanded failed for message ${id} of party ${party.id} in guild ${party.guildId}:`, e)
+      log.warn('markDisbanded failed', { guildId: party.guildId, partyId: party.id, messageId: id, error: e })
     }
   }
   return updated
@@ -149,7 +150,7 @@ export async function createPartyAndEmbed(
   try {
     msg = await postPartyEmbed(env, opts.channelId, party)
   } catch (e) {
-    console.error('postPartyEmbed failed:', e)
+    log.error('postPartyEmbed failed', { guildId: opts.guildId, partyId: party.id, channelId: opts.channelId, error: e })
     await disbandParty(env.DB, opts.guildId, party.id).catch(() => {})
     return { ok: false, error: "Couldn't post the party message in that channel — check the bot's permissions there." }
   }
@@ -259,10 +260,10 @@ async function deleteStalePartyEmbeds(
       try { await deleteMessage(env.DISCORD_BOT_TOKEN, channelId, id) } catch { /* try the rest */ }
     }
     if (stale.length > 0) {
-      console.warn(`cleaned up ${stale.length} duplicate embed(s) for party ${party.id} in guild ${party.guildId}`)
+      log.info('cleaned up duplicate embeds', { guildId: party.guildId, partyId: party.id, count: stale.length })
     }
   } catch (e) {
-    console.warn(`duplicate-embed cleanup failed for party ${party.id} in guild ${party.guildId}:`, e)
+    log.warn('duplicate-embed cleanup failed', { guildId: party.guildId, partyId: party.id, error: e })
   }
 }
 

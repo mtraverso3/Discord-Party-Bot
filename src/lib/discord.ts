@@ -1,3 +1,5 @@
+import { log, routeOf } from './telemetry'
+
 const BASE = 'https://discord.com/api/v10'
 
 /**
@@ -46,7 +48,10 @@ async function discordFetch(token: string, path: string, init: RequestInit = {})
     // Release the connection before waiting: a Worker gets six, and a burst of
     // parallel lookups holding unread 429s stalls until the runtime cancels them.
     await res.body?.cancel()
-    console.warn(`Discord rate-limited ${path} — retrying in ${wait}ms`)
+    // Debug, not warn: the retry handles it, and a burst of lookups used to
+    // flood the warnings with one line per member. A request that still fails
+    // after the retries is reported by its caller.
+    log.debug('Discord rate-limited, retrying', { route: routeOf(path.split('?')[0]!), waitMs: wait, attempt: attempt + 1 })
     await new Promise(resolve => setTimeout(resolve, wait))
   }
 }
@@ -171,6 +176,38 @@ export async function getMemberAvatarUrl(
     headers: { 'Cache-Control': `max-age=${AVATAR_CACHE_TTL_SECONDS}` },
   })).catch(() => {})
   return url
+}
+
+const NAME_CACHE_TTL_SECONDS = 60 * 60
+
+/** Display name for a user as this guild shows it: nickname, then global
+ *  name, then username; falls back to a global lookup for people who left.
+ *  Cached for an hour so the dashboard's name lists don't hit Discord once per
+ *  member on every page load. Null when unknown; failures aren't cached. */
+export async function getMemberDisplayName(
+  token: string,
+  guildId: string,
+  userId: string,
+): Promise<string | null> {
+  const cacheKey = new Request(`https://cache.partybot.internal/name/${guildId}/${userId}`)
+  const cache = await caches.open('member-names')
+  const hit = await cache.match(cacheKey).catch(() => null)
+  if (hit) return (await hit.text()) || null
+
+  let name: string | null = null
+  const member = await getGuildMember(token, guildId, userId).catch(() => null)
+  if (member?.user) {
+    name = member.nick ?? member.user.global_name ?? member.user.username
+  } else {
+    const user = await getUserById(token, userId).catch(() => null)
+    if (user) name = user.global_name ?? user.username
+  }
+  if (name) {
+    await cache.put(cacheKey, new Response(name, {
+      headers: { 'Cache-Control': `max-age=${NAME_CACHE_TTL_SECONDS}` },
+    })).catch(() => {})
+  }
+  return name
 }
 
 // Global user lookup — works even for someone who has left the guild, so we can

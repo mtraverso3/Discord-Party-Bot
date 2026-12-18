@@ -10,6 +10,7 @@ import { trySyncEmbed } from '../lib/party'
 import { clientIp, rateLimited } from '../lib/rate-limit'
 import { getGuildMember, getMemberAvatarUrl } from '../lib/discord'
 import { fetchLiveGame, getChampionCatalog, matchIdForGame, platformForRegion } from '../lib/riot'
+import { log } from '../lib/telemetry'
 
 export { generateLinkCode, writeLinkCode, type LinkRecord } from '../store/clientAuth'
 
@@ -544,7 +545,7 @@ async function liveChampions(req: Request, env: AppBindings): Promise<Response> 
     if (!game) return json({ ok: true, configured: true, live: false, participants: [] })
     return json({ ok: true, configured: true, live: true, participants: game.participants })
   } catch (e) {
-    console.error('spectator lookup failed', { region, error: (e as Error).message })
+    log.error('spectator lookup failed', { region, error: e })
     return json({ ok: false, configured: true, error: (e as Error).message }, 502)
   }
 }

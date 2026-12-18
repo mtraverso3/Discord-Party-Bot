@@ -7,6 +7,7 @@ import * as parties from '../store/parties'
 import { getUserIgn } from '../store/profiles'
 import { HELP_PAGES, buildHelpComponents, buildHelpEmbed } from '../lib/embeds'
 import { claimFromInteraction, handOffFromInteraction } from '../lib/claim'
+import { log } from '../lib/telemetry'
 
 // ── Help paging (help_page;<n>) ───────────────────────────────────────────────
 
@@ -65,7 +66,7 @@ async function joinViaButton(c: ComponentContext<AppEnv>, fromQueueButton: boole
       flags: 64,
     })
   } catch (e) {
-    console.error(`party button error (party ${partyId}):`, e)
+    log.error('party button error', { partyId, error: e })
     return c.followup({ content: rulesErrorMessage(e) ?? 'Something went wrong. Please try again.', flags: 64 })
   }
 }
@@ -102,7 +103,7 @@ export async function handleAwayButton(c: ComponentContext<AppEnv>) {
         : "Welcome back! Your away marker is cleared."
       return c.followup({ content: msg, flags: 64 })
     } catch (e) {
-      console.error(`party button error (party ${partyId}):`, e)
+      log.error('party button error', { partyId, error: e })
       return c.followup({ content: rulesErrorMessage(e) ?? 'Something went wrong. Please try again.', flags: 64 })
     }
   })
@@ -135,7 +136,7 @@ export async function handleLeaveButton(c: ComponentContext<AppEnv>) {
         : `You left the queue for **${result.data!.name}**.`
       return c.followup({ content: msg, flags: 64 })
     } catch (e) {
-      console.error(`party button error (party ${partyId}):`, e)
+      log.error('party button error', { partyId, error: e })
       return c.followup({ content: rulesErrorMessage(e) ?? 'Something went wrong. Please try again.', flags: 64 })
     }
   })
@@ -153,7 +154,7 @@ export async function handleClaimButton(c: ComponentContext<AppEnv>) {
       const reply = await claimFromInteraction(c.env, c.interaction, partyId, extractMemberInfo(c.interaction))
       return c.followup({ ...reply, flags: 64 })
     } catch (e) {
-      console.error(`party button error (party ${partyId}):`, e)
+      log.error('party button error', { partyId, error: e })
       return c.followup({ content: rulesErrorMessage(e) ?? 'Something went wrong. Please try again.', flags: 64 })
     }
   })
@@ -172,7 +173,7 @@ export async function handleHandoffSelect(c: ComponentContext<AppEnv>) {
       const content = await handOffFromInteraction(c.env, c.interaction, partyId, userId, picked)
       return c.followup({ content, flags: 64, allowed_mentions: { parse: [] } })
     } catch (e) {
-      console.error(`party handoff error (party ${partyId}):`, e)
+      log.error('party handoff error', { partyId, error: e })
       return c.followup({ content: rulesErrorMessage(e) ?? 'Something went wrong. Please try again.', flags: 64 })
     }
   })

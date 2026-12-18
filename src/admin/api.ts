@@ -14,12 +14,13 @@ import { addAdmin, getAdminDisplayName, isAdmin, listAdmins, removeAdmin } from 
 import * as history from '../store/history'
 import * as games from '../store/games'
 import * as notes from '../store/notes'
-import { getBotGuilds, getGuildChannels, getGuildMember, getMemberAvatarUrl, getUserById, getUserVoiceChannel, searchGuildMembers } from '../lib/discord'
+import { getBotGuilds, getGuildChannels, getGuildMember, getMemberAvatarUrl, getMemberDisplayName, getUserById, getUserVoiceChannel, searchGuildMembers } from '../lib/discord'
 import { handleRulesAdmin } from './rules'
 import { checkGuildChannels } from './channels'
 import { clientIp, rateLimited } from '../lib/rate-limit'
 import { maintenanceResponse } from '../lib/maintenance'
 import { getAugmentTextJson } from '../lib/augment-text'
+import { log, routeOf } from '../lib/telemetry'
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -228,12 +229,12 @@ export async function handleAdminApi(req: Request, env: AppBindings, url: URL, e
     // Access-authenticated admin.
     if (guildId && method !== 'GET' && res.status < 400) {
       await appendAudit(env.DB, guildId, { ts: Date.now(), email, method, path })
-        .catch(e => console.warn('audit append failed:', e))
+        .catch(e => log.warn('audit append failed', { guildId, error: e }))
     }
     return res
   } catch (e) {
     if (rulesErrorMessage(e)) return json({ error: rulesErrorMessage(e) }, 403)
-    console.error('admin api error:', e)
+    log.error('admin api error', { guildId, method, route: routeOf(path), error: e })
     return json({ error: 'Internal error' }, 500)
   }
 }
@@ -384,13 +385,8 @@ async function resolveMembers(env: AppBindings, guildId: string, idsParam: strin
   const BATCH = 5
   for (let i = 0; i < ids.length; i += BATCH) {
     await Promise.all(ids.slice(i, i + BATCH).map(async id => {
-      const member = await getGuildMember(env.DISCORD_BOT_TOKEN, guildId, id).catch(() => null)
-      if (member?.user) {
-        names[id] = member.nick ?? member.user.global_name ?? member.user.username
-        return
-      }
-      const user = await getUserById(env.DISCORD_BOT_TOKEN, id).catch(() => null)
-      if (user) names[id] = user.global_name ?? user.username
+      const name = await getMemberDisplayName(env.DISCORD_BOT_TOKEN, guildId, id)
+      if (name) names[id] = name
     }))
   }
   return json(names)

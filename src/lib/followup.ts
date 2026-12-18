@@ -1,4 +1,5 @@
 // discord-hono's followup hands back Discord's response without looking at it,
+import { log } from './telemetry'
 // so a rejected reply (rate limit, expired token, bad payload) vanished without
 // a trace and the user was left on "thinking…". Every deferred handler routes
 // its replies through here: short rate limits get one retry, and anything that
@@ -19,14 +20,14 @@ export function checkFollowups<C extends { followup: Followup }>(c: C, label: st
     if (res.status === 429) {
       const wait = Number(res.headers.get('retry-after')) * 1000
       if (Number.isFinite(wait) && wait >= 0 && wait <= MAX_RETRY_WAIT_MS) {
-        console.warn({ message: 'Discord followup rate-limited, retrying', label, waitMs: wait })
+        log.warn('Discord followup rate-limited, retrying', { label, waitMs: wait })
         await new Promise(resolve => setTimeout(resolve, wait))
         res = await send(...args)
       }
     }
     if (!res.ok) {
       const body = await res.clone().text().catch(() => '')
-      console.error({ message: 'Discord followup failed', label, status: res.status, body: body.slice(0, 500) })
+      log.error('Discord followup failed', { label, status: res.status, body: body.slice(0, 500) })
     }
     return res
   }) as C['followup']
