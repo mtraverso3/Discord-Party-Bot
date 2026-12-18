@@ -301,7 +301,7 @@ function PartyListRow({ party: p, onOpen }: { party: Party; onOpen: () => void }
       onClick={onOpen}
     >
       <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
-        <Badge variant={status.variant} className="w-16 justify-center"><StatusDot />{status.label}</Badge>
+        <Badge variant={status.variant} className="w-24 justify-center"><StatusDot />{status.label}</Badge>
         <div className="min-w-0">
           <div className="truncate text-sm font-medium">{p.name}</div>
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -347,12 +347,18 @@ function applyFilterSort(parties: Party[], query: string, sort: SortMode): Party
   return out
 }
 
-function statusOf(p: Party): { variant: 'destructive' | 'warning' | 'success'; label: string } {
+function statusOf(p: Party): { variant: 'destructive' | 'warning' | 'success' | 'primary'; label: string } {
   return p.isClosed
     ? { variant: 'destructive', label: 'Closed' }
+    : isUnclaimed(p)
+    ? { variant: 'primary', label: 'Unclaimed' }
     : p.members.length >= p.maxSize
       ? { variant: 'warning', label: 'Full' }
       : { variant: 'success', label: 'Open' }
+}
+
+function isUnclaimed(p: Party): boolean {
+  return p.ownerId === ''
 }
 
 // ── Create dialog ────────────────────────────────────────────────────────────
@@ -399,6 +405,7 @@ function CreateForm({ settings, voiceChannels, textChannels, onCreated, onCancel
   const [desc, setDesc] = useState('')
   const [rules, setRules] = useState(false)
   const [rulesAvailable, setRulesAvailable] = useState(false)
+  const [unclaimed, setUnclaimed] = useState(false)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -408,14 +415,15 @@ function CreateForm({ settings, voiceChannels, textChannels, onCreated, onCancel
   }, [])
 
   const submit = async () => {
-    const ownerId = ownerPicker.current?.getId()
-    if (!ownerId) return toast('Pick an owner from the list or paste a user ID.', 'err')
+    const ownerId = unclaimed ? undefined : ownerPicker.current?.getId()
+    if (!unclaimed && !ownerId) return toast('Pick an owner from the list or paste a user ID.', 'err')
     setBusy(true)
     try {
       const p = await api<Party>('/parties', {
         method: 'POST',
         body: JSON.stringify({
           ownerId,
+          unclaimed,
           name,
           game,
           maxSize: Number(cap),
@@ -437,8 +445,17 @@ function CreateForm({ settings, voiceChannels, textChannels, onCreated, onCancel
   return (
     <form className="grid gap-5" onSubmit={e => { e.preventDefault(); if (!busy) submit() }}>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Owner"><UserPicker ref={ownerPicker} placeholder="Search by name, or paste an ID" /></Field>
-        <Field label="Name"><Input value={name} placeholder={'Defaults to "<owner>\'s party"'} maxLength={100} onChange={e => setName(e.target.value)} /></Field>
+        <CheckboxCard
+          className="sm:col-span-2"
+          checked={unclaimed}
+          onCheckedChange={setUnclaimed}
+          title="Post unclaimed"
+          description="No owner yet. People can join now, and someone claims it from Discord to run it."
+        />
+        {!unclaimed && <Field label="Owner"><UserPicker ref={ownerPicker} placeholder="Search by name, or paste an ID" /></Field>}
+        <Field label="Name" className={unclaimed ? 'sm:col-span-2' : undefined}>
+          <Input value={name} placeholder={unclaimed ? 'Defaults to "Open <game> party"' : 'Defaults to "<owner>\'s party"'} maxLength={100} onChange={e => setName(e.target.value)} />
+        </Field>
         <Field label="Game"><GameSelect value={game} onChange={setGame} games={allowed} /></Field>
         <Field label="Player cap"><Input type="number" min={2} max={50} value={cap} onChange={e => setCap(Number(e.target.value))} /></Field>
         <Field label="Post embed in">
@@ -522,7 +539,9 @@ function PartyDetail({ party: p, voiceChannels, onUpdate, onRemove }: {
           </div>
           <CardTitle className="mt-1 text-xl tracking-tight">{p.name}</CardTitle>
           <CardDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span>Owned by <span className="font-medium text-foreground">{owner?.displayName ?? p.ownerName}</span></span>
+            {isUnclaimed(p)
+              ? <span>No owner yet. Promote a member, or claim it in Discord.</span>
+              : <span>Owned by <span className="font-medium text-foreground">{owner?.displayName ?? p.ownerName}</span></span>}
             <span aria-hidden>·</span>
             <CopyId id={p.id} />
           </CardDescription>
@@ -537,6 +556,8 @@ function PartyDetail({ party: p, voiceChannels, onUpdate, onRemove }: {
             <Button
               variant="outline"
               size="sm"
+              disabled={isUnclaimed(p) && !p.isClosed}
+              title={isUnclaimed(p) && !p.isClosed ? "An unclaimed party can't be closed" : undefined}
               onClick={() => act(
                 () => api<Party>('/parties/' + p.id + (p.isClosed ? '/open' : '/close'), { method: 'POST' }),
                 p.isClosed ? 'Opened' : 'Closed',
@@ -805,7 +826,7 @@ function MemberRow({ p, m, avatarUrl, onPromote, onRemove, confirmPromote }: {
           {!isOwner && (
             <>
               <DropdownMenuItem onSelect={async () => { if (await confirmPromote()) onPromote() }}>
-                <Crown />Promote to owner
+                <Crown />{isUnclaimed(p) ? 'Make owner' : 'Promote to owner'}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" onSelect={onRemove}>

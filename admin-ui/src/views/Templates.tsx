@@ -241,17 +241,19 @@ function ApplyForm({ t, voiceChannels, textChannels, onDone }: {
   const ownerPicker = useRef<UserPickerHandle>(null)
   const [channel, setChannel] = useState('')
   const [voice, setVoice] = useState(t.voiceChannelId || '')
+  const [unclaimed, setUnclaimed] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const submit = async () => {
-    const ownerId = ownerPicker.current?.getId()
-    if (!ownerId) return toast('Pick an owner from the list or paste a user ID.', 'err')
+    const ownerId = unclaimed ? undefined : ownerPicker.current?.getId()
+    if (!unclaimed && !ownerId) return toast('Pick an owner from the list or paste a user ID.', 'err')
     setBusy(true)
     try {
       const party = await api<Party>('/templates/' + t.id + '/apply', {
         method: 'POST',
         body: JSON.stringify({
           ownerId,
+          unclaimed,
           channelId: channel || textChannels[0]?.id,
           voiceChannelId: voice || undefined,
         }),
@@ -272,7 +274,13 @@ function ApplyForm({ t, voiceChannels, textChannels, onDone }: {
   return (
     <form className="grid gap-5" onSubmit={e => { e.preventDefault(); if (!busy) submit() }}>
       <div className="grid gap-4">
-        <Field label="Assign to"><UserPicker ref={ownerPicker} placeholder="Search by name, or paste an ID" /></Field>
+        <CheckboxCard
+          checked={unclaimed}
+          onCheckedChange={setUnclaimed}
+          title="Post unclaimed"
+          description="No owner yet. People can join now, and someone claims it from Discord to run it."
+        />
+        {!unclaimed && <Field label="Assign to"><UserPicker ref={ownerPicker} placeholder="Search by name, or paste an ID" /></Field>}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Post embed in">
             <ChannelSelect channels={textChannels} value={channel || textChannels[0]?.id || ''} onChange={setChannel} />

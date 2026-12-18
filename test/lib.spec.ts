@@ -60,7 +60,7 @@ describe('settings', () => {
   })
 
   it('round-trips through the database', async () => {
-    const s = { maxParties: 5, defaultCap: 4, customGames: ['Deadlock'], disabledGames: ['Other'], clientInviters: ['123456789012345678'], partyBumpers: ['234567890123456789'] }
+    const s = { maxParties: 5, defaultCap: 4, customGames: ['Deadlock'], disabledGames: ['Other'], clientInviters: ['123456789012345678'], partyBumpers: ['234567890123456789'], claimPolicy: 'hosts' as const }
     await saveGuildSettings(env.DB, 'g1', s)
     expect(await getGuildSettings(env.DB, 'g1')).toEqual(s)
     // and an update overwrites, not duplicates

@@ -31,8 +31,9 @@ export interface Party {
   name: string
   description: string
   game: string
-  ownerId: string
+  ownerId: string           // '' while the party is unclaimed
   ownerName: string
+  createdBy?: string
   maxSize: number
   voiceChannelId?: string
   isClosed: boolean
@@ -66,7 +67,10 @@ export interface GuildSettings {
   disabledGames: string[]
   clientInviters: string[]
   partyBumpers: string[]
+  claimPolicy: ClaimPolicy
 }
+
+export type ClaimPolicy = 'anyone' | 'members' | 'hosts'
 
 export interface GuildInfo {
   id: string
@@ -154,6 +158,7 @@ export type HistoryEventKind =
   | 'created' | 'joined' | 'queued' | 'left' | 'dequeued' | 'removed'
   | 'promoted' | 'approved' | 'denied' | 'owner_changed'
   | 'closed' | 'opened' | 'game_changed' | 'banlist_set' | 'disbanded'
+  | 'claimed'
 
 export interface HistoryEvent {
   ts: number

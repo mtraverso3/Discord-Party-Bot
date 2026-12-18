@@ -44,6 +44,18 @@ const commands = [
             type: 5, name: 'rules', required: false,
             description: 'Require the server rules check to join this party',
           },
+          {
+            type: 5, name: 'unclaimed', required: false,
+            description: 'Post it with no owner, for someone to claim later (hosts only)',
+          },
+        ],
+      },
+      {
+        type: 1,
+        name: 'claim',
+        description: 'Take over an unclaimed party and run it',
+        options: [
+          { type: 3, name: 'party', description: 'Unclaimed party (defaults to yours, or the only one)', required: false, autocomplete: true },
         ],
       },
       {

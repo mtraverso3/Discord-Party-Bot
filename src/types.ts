@@ -21,8 +21,9 @@ export interface PartyData {
   name: string
   description: string
   game: string
-  ownerId: string
+  ownerId: string           // '' while the party is unclaimed (see store/parties UNCLAIMED)
   ownerName: string
+  createdBy?: string        // who posted it; absent on parties from before unclaimed parties existed
   maxSize: number
   voiceChannelId?: string
   isClosed: boolean
@@ -185,8 +186,14 @@ export type RemoveResult = {
 }
 
 export type CloseResult = {
-  status: 'closed' | 'already_closed' | 'unauthorized' | 'not_found'
+  status: 'closed' | 'already_closed' | 'unclaimed' | 'unauthorized' | 'not_found'
   data?: PartyData
+}
+
+export type ClaimResult = {
+  status: 'claimed' | 'already_claimed' | 'in_other_party' | 'full' | 'not_found'
+  data?: PartyData
+  joined?: boolean   // the claimer wasn't a member and was added
 }
 
 export type OpenResult = {
@@ -270,4 +277,11 @@ export interface GuildSettings {
   disabledGames: string[]   // built-in or custom games switched off for this guild
   clientInviters: string[]  // Discord user IDs allowed to lobby-invite from the desktop client (besides the party owner)
   partyBumpers: string[]    // Discord user IDs allowed to bump any party they're in, even when not the owner
+  claimPolicy: ClaimPolicy  // who may claim an unclaimed party
 }
+
+/**
+ * Who may claim an unclaimed party. Hosts are dashboard admins for the server
+ * and members with Manage Server (or Administrator).
+ */
+export type ClaimPolicy = 'anyone' | 'members' | 'hosts'

@@ -2,9 +2,9 @@ import { RULES_EXEMPT_WARNING, exemptFromRules, rulesAccess, rulesErrorMessage }
 import { beginQuiz, changeApproval, formatStatus, postRulesMessage, renderRulesPage } from './rules'
 import { approveManually, getMember, getRulesConfig, getRulesGate, hasPublishedRules, memberHistory } from '../store/rules'
 import { makeLabel, makeModal, makeTextInput, type AutocompleteContext, type CommandContext, type ModalContext } from 'discord-hono'
-import type { AppBindings, AppEnv } from '../types'
+import type { AppBindings, AppEnv, PartyData } from '../types'
 import {
-  canModerateRules, createPartyAndEmbed, extractMemberInfo, extractResolvedUser, isGuildAdmin,
+  canModerateRules, createPartyAndEmbed, extractMemberInfo, extractResolvedUser, isGuildAdmin, isPartyHost,
   repostPartyEmbed, tryMarkDisbanded, trySyncEmbed,
 } from '../lib/party'
 import * as parties from '../store/parties'
@@ -16,7 +16,8 @@ import { generateAdminToken, isAdmin, writeAdminLinkToken } from '../store/admin
 import { normalizeBaseUrl } from '../auth/session'
 import { checkFollowups } from '../lib/followup'
 import { buildHelpComponents, buildHelpEmbed, buildPartyEmbed } from '../lib/embeds'
-import { buildCreateModalJSON, buildEditModalJSON, createModalRules, parseEditModalValue, readModalFields, type ModalFields } from '../lib/modal'
+import { buildCreateModalJSON, buildEditModalJSON, parseCreateModalValue, parseEditModalValue, readModalFields, type ModalFields } from '../lib/modal'
+import { claimFromInteraction } from '../lib/claim'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -72,6 +73,7 @@ export async function handleParty(c: CommandContext<AppEnv>) {
         case 'leave':   return await leave(c, guildId, userId)
         case 'info':    return await info(c, guildId, userId, opts)
         case 'list':    return await list(c, guildId)
+        case 'claim':   return await claim(c, guildId, userId, username, displayName, opts)
         case 'ign':     return await ign(c, guildId, userId, opts)
         case 'close':   return await closeParty(c, guildId, userId)
         case 'open':    return await openParty(c, guildId, userId)
@@ -117,14 +119,20 @@ async function help(c: CommandContext<AppEnv>) {
 async function openCreateModal(c: CommandContext<AppEnv>) {
   const guildId = c.interaction.guild_id!
   const { userId, displayName } = extractMemberInfo(c.interaction)
+  const unclaimed = sub(c).opts['unclaimed'] === true
 
-  const [existingPartyId, partyCount, settings] = await Promise.all([
+  const [existingPartyId, partyCount, settings, host] = await Promise.all([
     parties.getUserPartyId(c.env.DB, guildId, userId),
     parties.countParties(c.env.DB, guildId),
     getGuildSettings(c.env.DB, guildId),
+    unclaimed ? isPartyHost(c.env, c.interaction, guildId, userId) : false,
   ])
 
-  if (existingPartyId) {
+  if (unclaimed && !host) {
+    return c.flags('EPHEMERAL').res({ content: UNCLAIMED_HOSTS_ONLY, flags: 64 })
+  }
+  // Posting an unclaimed party doesn't put you in it, so you may be in another.
+  if (existingPartyId && !unclaimed) {
     return c.flags('EPHEMERAL').res({ content: `You're already in party \`${existingPartyId}\`. Leave it or disband it first.`, flags: 64 })
   }
   if (partyCount >= settings.maxParties) {
@@ -142,8 +150,20 @@ async function openCreateModal(c: CommandContext<AppEnv>) {
     }
   }
 
-  return c.resModal(buildCreateModalJSON(displayName, settings, wantsRules))
+  return c.resModal(buildCreateModalJSON(displayName, settings, wantsRules, unclaimed))
 }
+
+/**
+ * Why an owner-only action was refused. On an unclaimed party the answer is
+ * "claim it first", not "ask the owner" — there isn't one.
+ */
+function ownerOnly(party: PartyData | undefined, action: string): string {
+  return party && parties.isUnclaimed(party)
+    ? `This party has no host yet. Claim it first (**🙋 Claim** or \`/party claim\`), then you can ${action}.`
+    : `Only the party owner can ${action}.`
+}
+
+const UNCLAIMED_HOSTS_ONLY = 'Only hosts can post unclaimed parties: dashboard admins and members with **Manage Server**.'
 
 export async function handleCreateModal(c: ModalContext<AppEnv>) {
   return c.flags('EPHEMERAL').resDefer(async (c) => {
@@ -163,7 +183,7 @@ async function createFromModal(
     const guildId = interaction.guild_id!
     const channelId = interaction.channel_id!
     const { userId, username, displayName } = extractMemberInfo(interaction)
-    const requested = createModalRules(customValue)
+    const { rulesRequired: requested, unclaimed } = parseCreateModalValue(customValue)
 
     const maxSize = Number(fields.capacity)
     if (!Number.isInteger(maxSize) || maxSize < 2 || maxSize > 50) {
@@ -173,22 +193,25 @@ async function createFromModal(
 
     // Re-check eligibility — state may have changed while the modal was open.
     // (The store re-enforces "one party per owner" atomically at insert time.)
-    const [existingPartyId, partyCount, settings] = await Promise.all([
+    const [existingPartyId, partyCount, settings, host] = await Promise.all([
       parties.getUserPartyId(env.DB, guildId, userId),
       parties.countParties(env.DB, guildId),
       getGuildSettings(env.DB, guildId),
+      unclaimed ? isPartyHost(env, interaction, guildId, userId) : false,
     ])
-    if (existingPartyId) return reply(`You're already in party \`${existingPartyId}\`. Leave it or disband it first.`)
+    if (unclaimed && !host) return reply(UNCLAIMED_HOSTS_ONLY)
+    if (existingPartyId && !unclaimed) return reply(`You're already in party \`${existingPartyId}\`. Leave it or disband it first.`)
     if (partyCount >= settings.maxParties) return reply(`There are already ${settings.maxParties} active parties. Wait for one to disband.`)
 
     const game = fields.game || 'Other'
     if (!gameAllowed(settings, game)) return reply(`**${game}** is not enabled on this server.`)
-    const name = fields.name.trim() || `${displayName}'s party`
+    const name = fields.name.trim() || (unclaimed ? `Open ${game} party` : `${displayName}'s party`)
 
     const result = await createPartyAndEmbed(env, {
       guildId,
       channelId,
-      owner: { id: userId, username, displayName, ign: await getUserIgn(env.DB, userId, game) },
+      owner: unclaimed ? null : { id: userId, username, displayName, ign: await getUserIgn(env.DB, userId, game) },
+      createdBy: userId,
       name,
       description: fields.description,
       game,
@@ -198,8 +221,11 @@ async function createFromModal(
     })
     if (!result.ok) return reply(result.error)
 
-    const warning = await exemptFromRules(env, guildId, userId, result.party.rulesRequired) ? RULES_EXEMPT_WARNING : ''
     const gated = result.party.rulesRequired ? ' Members must pass the rules check to join.' : ''
+    if (unclaimed) {
+      return reply(`Posted **${result.party.name}** unclaimed (ID: \`${result.party.id}\`). People can join now; whoever claims it runs it.${gated}`)
+    }
+    const warning = await exemptFromRules(env, guildId, userId, result.party.rulesRequired) ? RULES_EXEMPT_WARNING : ''
     return reply(`Party **${result.party.name}** created! (ID: \`${result.party.id}\`)${gated}` + warning)
   } catch (e) {
     console.error('create modal error:', e)
@@ -316,7 +342,7 @@ async function list(c: CommandContext<AppEnv>, guildId: string) {
   }
 
   const lines = all.map(party => {
-    const status = party.isClosed ? '🔒' : party.members.length >= party.maxSize ? '🟡' : '🟢'
+    const status = party.isClosed ? '🔒' : parties.isUnclaimed(party) ? '🙋' : party.members.length >= party.maxSize ? '🟡' : '🟢'
     const queueNote = party.queue.length > 0 ? ` *(${party.queue.length} queued)*` : ''
     return `${status} **${party.name}** \`${party.id}\` — ${party.game} — ${party.members.length}/${party.maxSize}${queueNote}`
   })
@@ -326,10 +352,47 @@ async function list(c: CommandContext<AppEnv>, guildId: string) {
       title: 'Active Parties',
       description: joinWithin(lines, EMBED_DESCRIPTION_MAX),
       color: 0x5865f2,
-      footer: { text: 'Use /party join <name or ID> to join · 🟢 open · 🟡 full · 🔒 closed' },
+      footer: { text: 'Use /party join <name or ID> to join · 🟢 open · 🟡 full · 🔒 closed · 🙋 unclaimed (/party claim)' },
     }],
     flags: 64,
   })
+}
+
+// ── /party claim ──────────────────────────────────────────────────────────────
+
+/**
+ * Claim an unclaimed party: the one named, else the one you're in, else the
+ * only unclaimed party on the server. Same flow as the 🙋 Claim button.
+ */
+async function claim(
+  c: CommandContext<AppEnv>, guildId: string, userId: string, username: string, displayName: string,
+  opts: Record<string, any>,
+) {
+  let partyId: string | null
+  const named = (opts['party'] as string | undefined)?.trim()
+  if (named) {
+    partyId = await parties.findPartyId(c.env.DB, guildId, named)
+    if (!partyId) return c.followup({ content: 'Party not found. Use `/party list` to see active parties.', flags: 64 })
+  } else {
+    const current = await parties.getUserPartyId(c.env.DB, guildId, userId)
+    const currentParty = current ? await parties.getParty(c.env.DB, guildId, current) : null
+    if (currentParty && parties.isUnclaimed(currentParty)) {
+      partyId = currentParty.id
+    } else {
+      const open = (await parties.listParties(c.env.DB, guildId)).filter(parties.isUnclaimed)
+      if (open.length === 0) return c.followup({ content: 'There are no unclaimed parties right now.', flags: 64 })
+      if (open.length > 1) {
+        return c.followup({
+          content: `There are ${open.length} unclaimed parties. Pick one: ${open.slice(0, 10).map(p => `**${p.name}** \`${p.id}\``).join(', ')}.`,
+          flags: 64,
+        })
+      }
+      partyId = open[0]!.id
+    }
+  }
+
+  const reply = await claimFromInteraction(c.env, c.interaction, partyId, { userId, username, displayName })
+  return c.followup({ ...reply, flags: 64 })
 }
 
 // ── /party ign ────────────────────────────────────────────────────────────────
@@ -378,6 +441,12 @@ export async function handlePartyAutocomplete(c: AutocompleteContext<AppEnv>) {
       .filter(g => g.toLowerCase().includes(typed))
       .slice(0, 25)
       .map(g => ({ name: g, value: g }))
+  } else if (guildId && c.sub.string === 'claim' && focused?.name === 'party') {
+    const typed = String(focused.value ?? '').trim().toLowerCase()
+    choices = (await parties.listParties(c.env.DB, guildId))
+      .filter(p => parties.isUnclaimed(p) && (p.name.toLowerCase().includes(typed) || p.id.toLowerCase().includes(typed)))
+      .slice(0, 25)
+      .map(p => ({ name: `${p.name} (${p.members.length}/${p.maxSize})`.slice(0, 100), value: p.id }))
   }
   return c.resAutocomplete(choices)
 }
@@ -399,7 +468,7 @@ async function openEditModal(c: CommandContext<AppEnv>) {
   ])
   if (!party) return c.flags('EPHEMERAL').res({ content: 'Party not found.', flags: 64 })
   if (party.ownerId !== userId) {
-    return c.flags('EPHEMERAL').res({ content: 'Only the party owner can edit the party.', flags: 64 })
+    return c.flags('EPHEMERAL').res({ content: ownerOnly(party, 'edit the party'), flags: 64 })
   }
 
   const rulesChange = peekRulesOption(c)
@@ -460,7 +529,7 @@ async function editFromModal(
     }, rulesAccess(env))
 
     if (result.status === 'not_found')    return reply('Party not found.')
-    if (result.status === 'unauthorized') return reply('Only the party owner can edit the party.')
+    if (result.status === 'unauthorized') return reply(ownerOnly(result.data, 'edit the party'))
     if (result.status === 'invalid')      return reply(result.message ?? 'Invalid input.')
 
     await trySyncEmbed(env, result.data)
@@ -484,7 +553,8 @@ async function closeParty(c: CommandContext<AppEnv>, guildId: string, userId: st
   const result = await parties.closeParty(c.env.DB, guildId, partyId, userId)
 
   if (result.status === 'not_found')      return c.followup({ content: 'Party not found.', flags: 64 })
-  if (result.status === 'unauthorized')   return c.followup({ content: 'Only the party owner can close the party.', flags: 64 })
+  if (result.status === 'unauthorized')   return c.followup({ content: ownerOnly(result.data, 'close the party'), flags: 64 })
+  if (result.status === 'unclaimed')      return c.followup({ content: "An unclaimed party can't be closed: nobody could approve its queue.", flags: 64 })
   if (result.status === 'already_closed') return c.followup({ content: 'The party is already closed.', flags: 64 })
 
   await trySyncEmbed(c.env, result.data)
@@ -500,7 +570,7 @@ async function openParty(c: CommandContext<AppEnv>, guildId: string, userId: str
   const result = await parties.openParty(c.env.DB, guildId, partyId, userId, rulesAccess(c.env))
 
   if (result.status === 'not_found')    return c.followup({ content: 'Party not found.', flags: 64 })
-  if (result.status === 'unauthorized') return c.followup({ content: 'Only the party owner can open the party.', flags: 64 })
+  if (result.status === 'unauthorized') return c.followup({ content: ownerOnly(result.data, 'open the party'), flags: 64 })
   if (result.status === 'already_open') return c.followup({ content: 'The party is already open.', flags: 64 })
 
   await trySyncEmbed(c.env, result.data)
@@ -539,7 +609,7 @@ async function addUser(c: CommandContext<AppEnv>, guildId: string, requesterId: 
   }, rulesAccess(c.env))
 
   if (result.status === 'not_found')      return c.followup({ content: 'Party not found.', flags: 64 })
-  if (result.status === 'unauthorized')   return c.followup({ content: 'Only the party owner can add members directly.', flags: 64 })
+  if (result.status === 'unauthorized')   return c.followup({ content: ownerOnly(result.data, 'add members directly'), flags: 64 })
   if (result.status === 'already_member') return c.followup({ content: `<@${targetId}> is already in the party.`, flags: 64 })
   if (result.status === 'in_other_party') return c.followup({ content: `<@${targetId}> is already in another party.`, flags: 64 })
   if (result.status === 'full')           return c.followup({ content: 'The party is full. Raise the cap or remove someone first.', flags: 64 })
@@ -565,7 +635,7 @@ async function approve(c: CommandContext<AppEnv>, guildId: string, requesterId: 
   const result = await parties.approveQueued(c.env.DB, guildId, partyId, requesterId, targetId, rulesAccess(c.env))
 
   if (result.status === 'not_found')    return c.followup({ content: 'Party not found.', flags: 64 })
-  if (result.status === 'unauthorized') return c.followup({ content: 'Only the party owner can approve members.', flags: 64 })
+  if (result.status === 'unauthorized') return c.followup({ content: ownerOnly(result.data, 'approve members'), flags: 64 })
   if (result.status === 'not_queued')   return c.followup({ content: 'That user is not in the queue.', flags: 64 })
   if (result.status === 'full')         return c.followup({ content: "The party is full.", flags: 64 })
 
@@ -584,7 +654,7 @@ async function deny(c: CommandContext<AppEnv>, guildId: string, requesterId: str
   const result = await parties.denyQueued(c.env.DB, guildId, partyId, requesterId, targetId)
 
   if (result.status === 'not_found')    return c.followup({ content: 'Party not found.', flags: 64 })
-  if (result.status === 'unauthorized') return c.followup({ content: 'Only the party owner can deny members.', flags: 64 })
+  if (result.status === 'unauthorized') return c.followup({ content: ownerOnly(result.data, 'deny members'), flags: 64 })
   if (result.status === 'not_queued')   return c.followup({ content: 'That user is not in the queue.', flags: 64 })
 
   await trySyncEmbed(c.env, result.data)
@@ -602,7 +672,7 @@ async function removeUserFromParty(c: CommandContext<AppEnv>, guildId: string, r
   const result = await parties.removeMember(c.env.DB, guildId, partyId, requesterId, targetId, rulesAccess(c.env))
 
   if (result.status === 'not_found')    return c.followup({ content: 'Party not found.', flags: 64 })
-  if (result.status === 'unauthorized') return c.followup({ content: 'Only the party owner can remove members.', flags: 64 })
+  if (result.status === 'unauthorized') return c.followup({ content: ownerOnly(result.data, 'remove members'), flags: 64 })
   if (result.status === 'is_owner')     return c.followup({ content: "You can't remove yourself. Use `/party disband` to end the party.", flags: 64 })
   if (result.status === 'not_in')       return c.followup({ content: 'That user is not in the party.', flags: 64 })
 
@@ -620,7 +690,7 @@ async function promote(c: CommandContext<AppEnv>, guildId: string, requesterId: 
   const result = await parties.promoteOwner(c.env.DB, guildId, partyId, requesterId, targetId, rulesAccess(c.env))
 
   if (result.status === 'not_found')     return c.followup({ content: 'Party not found.', flags: 64 })
-  if (result.status === 'unauthorized')  return c.followup({ content: 'Only the party owner can transfer ownership.', flags: 64 })
+  if (result.status === 'unauthorized')  return c.followup({ content: ownerOnly(result.data, 'transfer ownership'), flags: 64 })
   if (result.status === 'already_owner') return c.followup({ content: "You're already the owner.", flags: 64 })
   if (result.status === 'not_in')        return c.followup({ content: 'That user is not in the party.', flags: 64 })
 
@@ -853,7 +923,7 @@ async function openBanlistModal(c: CommandContext<AppEnv>) {
   const party = await parties.getParty(c.env.DB, guildId, partyId)
   if (!party) return c.flags('EPHEMERAL').res({ content: 'Party not found.', flags: 64 })
   if (party.ownerId !== userId) {
-    return c.flags('EPHEMERAL').res({ content: 'Only the party owner can set the banlist.', flags: 64 })
+    return c.flags('EPHEMERAL').res({ content: ownerOnly(party, 'set the banlist'), flags: 64 })
   }
 
   const current = (party.banlist?.source ?? []).join('\n')
@@ -885,7 +955,7 @@ export async function handleBanlistModal(c: ModalContext<AppEnv>) {
 
     if (result.status === 'not_found') return c.followup({ content: 'Party not found.', flags: 64 })
     if (result.status === 'unauthorized') {
-      return c.followup({ content: 'Only the party owner can set the banlist.', flags: 64 })
+      return c.followup({ content: ownerOnly(result.data, 'set the banlist'), flags: 64 })
     }
 
     await trySyncEmbed(c.env, result.data)
@@ -904,7 +974,7 @@ async function disband(c: CommandContext<AppEnv>, guildId: string, userId: strin
   const result = await parties.disbandParty(c.env.DB, guildId, partyId, userId)
 
   if (result.status === 'not_found')    return c.followup({ content: 'Party not found.', flags: 64 })
-  if (result.status === 'unauthorized') return c.followup({ content: 'Only the party owner can disband the party.', flags: 64 })
+  if (result.status === 'unauthorized') return c.followup({ content: ownerOnly(result.data, 'disband the party'), flags: 64 })
 
   const party = result.data!
   const updated = await tryMarkDisbanded(c.env, party)

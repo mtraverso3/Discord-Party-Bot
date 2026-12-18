@@ -1,4 +1,4 @@
-import type { GuildSettings } from '../types'
+import type { ClaimPolicy, GuildSettings } from '../types'
 import { guildGames, sanitizeCustomGames } from '../lib/games'
 
 export { enabledGames, gameAllowed, guildGames, isKnownGame } from '../lib/games'
@@ -10,6 +10,13 @@ export const SETTINGS_DEFAULTS: GuildSettings = {
   disabledGames: [],   // empty = every known game enabled
   clientInviters: [],  // party owners can always invite; these users can too
   partyBumpers: [],    // party owners can always bump; these users can too
+  claimPolicy: 'anyone',
+}
+
+export const CLAIM_POLICIES: readonly ClaimPolicy[] = ['anyone', 'members', 'hosts']
+
+function claimPolicy(v: unknown): ClaimPolicy {
+  return CLAIM_POLICIES.includes(v as ClaimPolicy) ? v as ClaimPolicy : SETTINGS_DEFAULTS.claimPolicy
 }
 
 const DISCORD_ID_RE = /^\d{5,25}$/
@@ -42,12 +49,32 @@ export function sanitizeSettings(raw: any): GuildSettings {
       : [],
     clientInviters: idList(raw?.clientInviters, MAX_CLIENT_INVITERS),
     partyBumpers: idList(raw?.partyBumpers, MAX_PARTY_BUMPERS),
+    claimPolicy: claimPolicy(raw?.claimPolicy),
   }
 }
 
-/** Whether a user may bump the given party: the owner, or a designated bumper. */
+/**
+ * Whether a user may bump the given party: the owner, or a designated bumper.
+ * An unclaimed party has nobody to bump it, so any member may (the callers
+ * only ask about a party the user is in).
+ */
 export function canBump(settings: GuildSettings, party: { ownerId: string }, userId: string): boolean {
-  return party.ownerId === userId || settings.partyBumpers.includes(userId)
+  return party.ownerId === userId || party.ownerId === '' || settings.partyBumpers.includes(userId)
+}
+
+/**
+ * Whether the server's claim policy lets this user claim an unclaimed party.
+ * `isHost` is a dashboard admin or a member with Manage Server.
+ */
+export function canClaim(
+  settings: GuildSettings, party: { members: { userId: string }[]; queue: { userId: string }[] },
+  userId: string, isHost: boolean,
+): boolean {
+  if (isHost || settings.claimPolicy === 'anyone') return true
+  if (settings.claimPolicy === 'members') {
+    return party.members.some(m => m.userId === userId) || party.queue.some(q => q.userId === userId)
+  }
+  return false
 }
 
 function parseList(json: string): string[] {
@@ -61,7 +88,7 @@ function parseList(json: string): string[] {
 
 export async function getGuildSettings(db: D1Database, guildId: string): Promise<GuildSettings> {
   const row = await db.prepare('SELECT * FROM guild_settings WHERE guild_id = ?1').bind(guildId)
-    .first<{ max_parties: number; default_cap: number; custom_games: string; disabled_games: string; client_inviters: string; party_bumpers: string }>()
+    .first<{ max_parties: number; default_cap: number; custom_games: string; disabled_games: string; client_inviters: string; party_bumpers: string; claim_policy: string }>()
   if (!row) return { ...SETTINGS_DEFAULTS }
   return sanitizeSettings({
     maxParties: row.max_parties,
@@ -70,20 +97,23 @@ export async function getGuildSettings(db: D1Database, guildId: string): Promise
     disabledGames: parseList(row.disabled_games),
     clientInviters: parseList(row.client_inviters),
     partyBumpers: parseList(row.party_bumpers),
+    claimPolicy: row.claim_policy,
   })
 }
 
 export async function saveGuildSettings(db: D1Database, guildId: string, settings: GuildSettings): Promise<void> {
   await db.prepare(`
-    INSERT INTO guild_settings (guild_id, max_parties, default_cap, custom_games, disabled_games, client_inviters, party_bumpers)
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+    INSERT INTO guild_settings (guild_id, max_parties, default_cap, custom_games, disabled_games, client_inviters, party_bumpers, claim_policy)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
     ON CONFLICT (guild_id) DO UPDATE SET
-      max_parties = ?2, default_cap = ?3, custom_games = ?4, disabled_games = ?5, client_inviters = ?6, party_bumpers = ?7
+      max_parties = ?2, default_cap = ?3, custom_games = ?4, disabled_games = ?5, client_inviters = ?6, party_bumpers = ?7,
+      claim_policy = ?8
   `).bind(
     guildId, settings.maxParties, settings.defaultCap,
     JSON.stringify(settings.customGames),
     JSON.stringify(settings.disabledGames),
     JSON.stringify(settings.clientInviters),
     JSON.stringify(settings.partyBumpers),
+    settings.claimPolicy,
   ).run()
 }
