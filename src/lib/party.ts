@@ -2,6 +2,7 @@ import { rulesAccess } from './rules'
 import type { AppBindings, PartyData } from '../types'
 import { claimEmbedRepost, createParty, disbandParty, getParty, setEmbedMessage } from '../store/parties'
 import { getRulesGate } from '../store/rules'
+import { isAdmin } from '../store/adminAuth'
 import { randomId } from './id'
 import { deleteMessage, editMessage, getChannelMessages, postMessage } from './discord'
 import { buildDisbandedEmbed, buildPartyComponents, buildPartyEmbed, isPartyEmbedMessage } from './embeds'
@@ -94,7 +95,10 @@ export async function tryMarkDisbanded(env: AppBindings, party: PartyData, reaso
 export interface CreatePartyOpts {
   guildId: string
   channelId: string  // text channel the embed is posted in
-  owner: { id: string; username: string; displayName: string; ign?: string }
+  /** null posts the party unclaimed: nobody owns it until someone claims it. */
+  owner: { id: string; username: string; displayName: string; ign?: string } | null
+  /** Who asked for the party; defaults to the owner. */
+  createdBy?: string
   name: string
   description: string
   game: string
@@ -118,12 +122,13 @@ export async function createPartyAndEmbed(
       name: opts.name,
       description: opts.description,
       game: opts.game,
-      owner: {
+      owner: opts.owner && {
         userId: opts.owner.id,
         username: opts.owner.username,
         displayName: opts.owner.displayName,
         ign: opts.owner.ign,
       },
+      createdBy: opts.createdBy,
       maxSize: opts.maxSize,
       voiceChannelId: opts.voiceChannelId,
       rulesRequired: opts.rulesRequired,
@@ -291,6 +296,22 @@ export function canModerateRules(interaction: any): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * A host may post unclaimed parties and claim one whatever the server's claim
+ * policy: a member with Manage Server (or Administrator), or anyone on the
+ * server's dashboard admin allow-list.
+ */
+export async function isPartyHost(env: AppBindings, interaction: any, guildId: string, userId: string): Promise<boolean> {
+  const perms = interaction.member?.permissions
+  if (perms) {
+    try {
+      const bits = BigInt(perms)
+      if ((bits & 0x20n) === 0x20n || (bits & 0x8n) === 0x8n) return true   // Manage Server, Administrator
+    } catch { /* fall through to the allow-list */ }
+  }
+  return isAdmin(env.DB, guildId, userId)
 }
 
 export function isGuildAdmin(interaction: any): boolean {

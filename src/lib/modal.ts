@@ -31,10 +31,24 @@ function parseRulesValue(part: string | undefined): boolean | undefined {
   return undefined
 }
 
+/**
+ * What rode in a create modal's custom_id: the rules choice and whether the
+ * party is posted unclaimed. Older modals carry just 'rules' / 'norules'.
+ */
+export function parseCreateModalValue(customValue: string | undefined): { rulesRequired?: boolean; unclaimed: boolean } {
+  const parts = (customValue ?? '').split(';')
+  return {
+    rulesRequired: parseRulesValue(parts.find(p => p === 'rules' || p === 'norules')),
+    unclaimed: parts.includes(UNCLAIMED_VALUE),
+  }
+}
+
 /** Whether a create modal was opened with the rules check requested. */
 export function createModalRules(customValue: string | undefined): boolean | undefined {
-  return parseRulesValue(customValue || undefined)
+  return parseCreateModalValue(customValue).rulesRequired
 }
+
+const UNCLAIMED_VALUE = 'unclaimed'
 
 /** Party ID and the requested rules change (undefined = leave unchanged). */
 export function parseEditModalValue(customValue: string | undefined): { partyId: string; rulesRequired?: boolean } {
@@ -100,11 +114,15 @@ export function buildEditModalJSON(party: PartyData, settings: GuildSettings, ru
   ]).custom_value(rules ? `${party.id};${rules}` : party.id)
 }
 
-export function buildCreateModalJSON(displayName: string, settings: GuildSettings, rulesRequired?: boolean) {
+export function buildCreateModalJSON(displayName: string, settings: GuildSettings, rulesRequired?: boolean, unclaimed = false) {
   const allowed = enabledGames(settings).slice(0, MAX_ENABLED_GAMES)
   const defaultGame = allowed.includes('Other') ? 'Other' : allowed[0]
-  const modal = makeModal(CREATE_MODAL_PREFIX, 'Create party', [
-    makeLabel('Name', makeTextInput('name').value(`${displayName}'s party`).required(false).max_length(100)),
+  const name = makeTextInput('name').required(false).max_length(100)
+  // Nobody's name belongs on a party nobody owns yet.
+  if (unclaimed) name.placeholder('e.g. Friday Arena')
+  else name.value(`${displayName}'s party`)
+  const modal = makeModal(CREATE_MODAL_PREFIX, unclaimed ? 'Post an unclaimed party' : 'Create party', [
+    makeLabel('Name', name),
     makeLabel('Description', makeTextInput('description', undefined, 2)
       .required(false).max_length(1000).placeholder('Notes, rules, anything…')),
     makeLabel('Player cap (2–50)', makeTextInput('capacity')
@@ -112,6 +130,6 @@ export function buildCreateModalJSON(displayName: string, settings: GuildSetting
     makeLabel('Game', gameSelect(allowed, defaultGame)),
     makeLabel('Voice channel', voiceSelect()),
   ])
-  const rules = rulesValue(rulesRequired)
-  return rules ? modal.custom_value(rules) : modal
+  const value = [rulesValue(rulesRequired), unclaimed ? UNCLAIMED_VALUE : undefined].filter(Boolean).join(';')
+  return value ? modal.custom_value(value) : modal
 }

@@ -165,7 +165,7 @@ function HistoryDetailView({ historyId }: { historyId: number }) {
           </div>
           <CardTitle className="mt-1 text-xl tracking-tight">{s.name}</CardTitle>
           <CardDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span>Owned by <span className="font-medium text-foreground">{s.ownerName || s.ownerId}</span></span>
+            <span>Owned by <span className="font-medium text-foreground">{s.ownerName || s.ownerId || 'nobody yet (unclaimed)'}</span></span>
             <span aria-hidden>·</span>
             <Mono>{s.partyId}</Mono>
           </CardDescription>
@@ -207,6 +207,7 @@ const EVENT_LABEL: Record<HistoryEventKind, string> = {
   approved: 'was approved from the queue',
   denied: 'was denied from the queue',
   owner_changed: 'became the owner',
+  claimed: 'claimed the party',
   closed: 'closed the party',
   opened: 'opened the party',
   game_changed: 'changed the game',
@@ -225,6 +226,7 @@ const EVENT_ICON: Record<HistoryEventKind, ReactNode> = {
   approved: <UserCheck />,
   denied: <UserX />,
   owner_changed: <Crown />,
+  claimed: <Crown />,
   closed: <Lock />,
   opened: <LockOpen />,
   game_changed: <Shuffle />,
@@ -234,7 +236,7 @@ const EVENT_ICON: Record<HistoryEventKind, ReactNode> = {
 
 const EVENT_TONE: Partial<Record<HistoryEventKind, 'success' | 'warning' | 'destructive' | 'primary'>> = {
   joined: 'success', approved: 'success', promoted: 'success',
-  left: 'warning', dequeued: 'warning', queued: 'primary', created: 'primary', owner_changed: 'warning',
+  left: 'warning', dequeued: 'warning', queued: 'primary', created: 'primary', owner_changed: 'warning', claimed: 'success',
   removed: 'destructive', denied: 'destructive', disbanded: 'destructive',
 }
 

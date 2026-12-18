@@ -12,6 +12,7 @@ export type HistoryEventKind =
   | 'created' | 'joined' | 'queued' | 'left' | 'dequeued' | 'removed'
   | 'promoted' | 'approved' | 'denied' | 'owner_changed'
   | 'closed' | 'opened' | 'game_changed' | 'banlist_set' | 'disbanded'
+  | 'claimed'
 
 export interface HistoryEvent {
   ts: number
@@ -84,13 +85,35 @@ export async function openSession(db: D1Database, party: PartyData): Promise<voi
     `).bind(party.guildId, party.id, party.name, party.game, party.ownerId, party.ownerName,
       party.maxSize, party.createdAt || now).first<{ history_id: number }>()
     if (res) {
+      // An unclaimed party has no owner: credit whoever posted it, and say so.
+      const unclaimed = party.ownerId === ''
       await insertEvent(db, res.history_id, {
-        ts: now, event: 'created', userId: party.ownerId, displayName: party.ownerName,
-        detail: { name: party.name, game: party.game },
+        ts: now, event: 'created',
+        userId: unclaimed ? party.createdBy : party.ownerId,
+        displayName: unclaimed ? undefined : party.ownerName,
+        detail: { name: party.name, game: party.game, ...(unclaimed ? { unclaimed: true } : {}) },
       })
     }
   } catch (e) {
     console.warn('history.openSession failed:', e)
+  }
+}
+
+/**
+ * Record the first owner of a session that started unclaimed, so the history
+ * list shows who ended up hosting it. Later owner changes leave it alone, the
+ * same as they do for parties created with an owner. Best-effort.
+ */
+export async function setSessionOwner(
+  db: D1Database, guildId: string, partyId: string, ownerId: string, ownerName: string,
+): Promise<void> {
+  try {
+    const historyId = await activeSessionId(db, guildId, partyId)
+    if (historyId == null) return
+    await db.prepare(`UPDATE party_history SET owner_id = ?2, owner_name = ?3 WHERE history_id = ?1 AND owner_id = ''`)
+      .bind(historyId, ownerId, ownerName).run()
+  } catch (e) {
+    console.warn('history.setSessionOwner failed:', e)
   }
 }
 

@@ -3,9 +3,13 @@ import type { AppBindings, AppEnv } from './types'
 import {
   handleBanlistModal, handleCreateModal, handleEditModal, handleParty, handlePartyAutocomplete,
 } from './commands/party'
-import { handleAwayButton, handleHelpPage, handleJoinButton, handleLeaveButton, handleQueueButton } from './components/buttons'
+import {
+  handleAwayButton, handleClaimButton, handleHandoffSelect, handleHelpPage, handleJoinButton, handleLeaveButton,
+  handleQueueButton,
+} from './components/buttons'
 import { PAGE_BUTTON, START_BUTTON, STEP_BUTTON, handleRulesPage, handleRulesStart, handleRulesStep } from './commands/rules'
 import { CREATE_MODAL_PREFIX, EDIT_MODAL_PREFIX } from './lib/modal'
+import { HANDOFF_SELECT } from './lib/claim'
 import { handleAdmin } from './admin'
 import { handleClientApi } from './client-api'
 import { handleOidc } from './auth/oidc'
@@ -32,6 +36,8 @@ const inner = new DiscordHono<AppEnv>({
   .component('party_queue', handleQueueButton)
   .component('party_leave', handleLeaveButton)
   .component('party_away', handleAwayButton)
+  .component('party_claim', handleClaimButton)
+  .component(HANDOFF_SELECT, handleHandoffSelect)
   .component('help_page', handleHelpPage)
   // The rules check runs in this bot now, not a separate Python one.
   .component(START_BUTTON, handleRulesStart)

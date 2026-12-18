@@ -6,6 +6,7 @@ import { checkFollowups } from '../lib/followup'
 import * as parties from '../store/parties'
 import { getUserIgn } from '../store/profiles'
 import { HELP_PAGES, buildHelpComponents, buildHelpEmbed } from '../lib/embeds'
+import { claimFromInteraction, handOffFromInteraction } from '../lib/claim'
 
 // ── Help paging (help_page;<n>) ───────────────────────────────────────────────
 
@@ -135,6 +136,43 @@ export async function handleLeaveButton(c: ComponentContext<AppEnv>) {
       return c.followup({ content: msg, flags: 64 })
     } catch (e) {
       console.error(`party button error (party ${partyId}):`, e)
+      return c.followup({ content: rulesErrorMessage(e) ?? 'Something went wrong. Please try again.', flags: 64 })
+    }
+  })
+}
+
+// ── Claim button (party_claim;<partyId>) ──────────────────────────────────────
+// Only shown on unclaimed parties. Answers privately; a host who can't take a
+// full party gets the hand-off picker below instead.
+
+export async function handleClaimButton(c: ComponentContext<AppEnv>) {
+  return c.flags('EPHEMERAL').resDefer(async (c) => {
+    checkFollowups(c, 'claim button')
+    const partyId = c.ref.custom_value ?? ''
+    try {
+      const reply = await claimFromInteraction(c.env, c.interaction, partyId, extractMemberInfo(c.interaction))
+      return c.followup({ ...reply, flags: 64 })
+    } catch (e) {
+      console.error(`party button error (party ${partyId}):`, e)
+      return c.followup({ content: rulesErrorMessage(e) ?? 'Something went wrong. Please try again.', flags: 64 })
+    }
+  })
+}
+
+// ── Hand-off picker (party_handoff;<partyId>) ─────────────────────────────────
+
+export async function handleHandoffSelect(c: ComponentContext<AppEnv>) {
+  return c.flags('EPHEMERAL').resDefer(async (c) => {
+    checkFollowups(c, 'handoff select')
+    const partyId = c.ref.custom_value ?? ''
+    const { userId } = extractMemberInfo(c.interaction)
+    const picked = ((c.interaction.data as { values?: string[] } | undefined)?.values ?? [])[0]
+    try {
+      if (!picked) return c.followup({ content: 'Pick a member to hand the party to.', flags: 64 })
+      const content = await handOffFromInteraction(c.env, c.interaction, partyId, userId, picked)
+      return c.followup({ content, flags: 64, allowed_mentions: { parse: [] } })
+    } catch (e) {
+      console.error(`party handoff error (party ${partyId}):`, e)
       return c.followup({ content: rulesErrorMessage(e) ?? 'Something went wrong. Please try again.', flags: 64 })
     }
   })

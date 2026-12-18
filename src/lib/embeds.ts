@@ -6,8 +6,17 @@ function partyIdFooter(party: PartyData): string {
   return `ID: ${party.id}`
 }
 
+// A party with no owner yet (store/parties UNCLAIMED). Kept local so the
+// embed builders stay free of store imports.
+function unclaimed(party: PartyData): boolean {
+  return party.ownerId === ''
+}
+
+const UNCLAIMED_NOTE = '**No host yet.** Join now, or press **🙋 Claim** to run this party.'
+
 function embedColor(party: PartyData): number {
   if (party.isClosed) return 0xed4245
+  if (unclaimed(party)) return 0x5865f2
   if (party.members.length >= party.maxSize) return 0xfee75c
   return 0x57f287
 }
@@ -28,7 +37,7 @@ export function listNumber(index: number, count: number): string {
 
 export function buildPartyEmbed(party: PartyData, rulesEnforced = party.rulesRequired) {
   const isFull = party.members.length >= party.maxSize
-  const statusLabel = party.isClosed ? '🔒 CLOSED' : isFull ? '🟡 FULL' : '🟢 OPEN'
+  const statusLabel = party.isClosed ? '🔒 CLOSED' : unclaimed(party) ? '🙋 UNCLAIMED' : isFull ? '🟡 FULL' : '🟢 OPEN'
 
   const memberLines = party.members.map((m, i) => {
     const ign = m.ign ? ` *(${m.ign})*` : ''
@@ -51,9 +60,14 @@ export function buildPartyEmbed(party: PartyData, rulesEnforced = party.rulesReq
     ? { name: 'Voice Channel', value: `<#${party.voiceChannelId}>`, inline: true }
     : null
 
+  const description = unclaimed(party)
+    ? [UNCLAIMED_NOTE + (party.createdBy ? ` Posted by <@${party.createdBy}>.` : ''), party.description]
+        .filter(Boolean).join('\n\n')
+    : party.description
+
   const embed = {
     title: party.name,
-    description: party.description || undefined,
+    description: description || undefined,
     color: embedColor(party),
     fields: [] as EmbedField[],
     footer: {
@@ -159,8 +173,11 @@ export function buildPartyComponents(party: PartyData) {
   const leaveButton = { type: 2, style: 4, label: 'Leave', custom_id: `party_leave;${party.id}` }
   // Members toggle a 💤 marker next to their name (brb / back).
   const awayButton = { type: 2, style: 2, label: '💤 BRB', custom_id: `party_away;${party.id}` }
+  const buttons: object[] = [joinButton, leaveButton, awayButton]
+  // Only while nobody owns it; the embed loses the button once it's claimed.
+  if (unclaimed(party)) buttons.push({ type: 2, style: 1, label: '🙋 Claim', custom_id: `party_claim;${party.id}` })
 
-  return [{ type: 1, components: [joinButton, leaveButton, awayButton] }]
+  return [{ type: 1, components: buttons }]
 }
 
 // ── Help pages ──────────────────────────────────────────────────────────────
@@ -218,6 +235,10 @@ export function buildHelpEmbed(page: number) {
         {
           name: 'End',
           value: '`/party disband` — end the party\n*Parties auto-disband when idle — about 2h if solo, 6h with a few players, up to 12h when full or with a queue.*',
+        },
+        {
+          name: 'Unclaimed parties',
+          value: "Hosts can post a party with nobody in charge: `/party create unclaimed:True`. Anyone can join it right away. Whoever claims it with **🙋 Claim** or `/party claim` becomes its owner (anyone can, unless the server limits claiming to hosts). Unclaimed parties can't be closed, and auto-disband after 12h idle.",
         },
       ],
       footer: { text: 'Page 2 / 3 · Owner Controls' },

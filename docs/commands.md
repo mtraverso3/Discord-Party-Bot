@@ -11,11 +11,34 @@ command unless the command posts something on purpose.
 | --- | --- |
 | `/party create` | Create a party (opens a modal) |
 | `/party create rules:True` | Create a party that requires the [rules check](rules-check.md) to join |
+| `/party create unclaimed:True` | Post a party with no owner for someone to claim later (hosts only, see below) |
+| `/party claim [party]` | Take over an unclaimed party and run it |
 | `/party join <name or ID>` | Join a party, or its queue if it is full or closed |
 | `/party leave` | Leave your current party or queue |
 | `/party info [party]` | Show a party's embed, yours by default |
 | `/party list` | List the active parties in this server |
 | `/party ign <game> <name>` | Save your in-game name for a game (autocompletes from this server's games) |
+
+## Unclaimed parties
+
+A host can post a party nobody owns yet, for example to put up tonight's
+lobby before whoever runs it is online. Hosts are dashboard admins for the
+server and members with **Manage Server**. Posting one doesn't put you in it,
+so you can post several.
+
+- Anyone can join or queue right away. The embed is blurple, its footer says
+  **🙋 UNCLAIMED**, and it has a **🙋 Claim** button.
+- Claiming makes you the owner. If you're not in the party you're added, which
+  needs a free slot. A host claiming a full party they aren't in gets a picker
+  to hand it to one of its members instead.
+- Who may claim is a dashboard setting (**Settings → Unclaimed parties**):
+  anyone (the default), hosts and people in the party, or hosts only. Hosts
+  can always claim.
+- When someone claims it, the bot says who is hosting under the embed and
+  pings the members once.
+- Until then nobody can use the owner commands from Discord. Members can bump
+  it, it can't be closed, and the dashboard can still manage it. It
+  auto-disbands after 12 hours without activity.
 
 ## Owner commands
 

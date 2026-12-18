@@ -1,4 +1,4 @@
-import { Megaphone, MonitorSmartphone, X } from 'lucide-react'
+import { Hand, Megaphone, MonitorSmartphone, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api } from '../api'
 import { useToast } from '../components/Toast'
@@ -8,9 +8,16 @@ import { Avatar } from '../components/Avatar'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
 import { Input } from '../components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { useGuildData } from '../lib/guildData'
 import { useLoad } from '../lib/useLoad'
-import type { GuildSettings } from '../types'
+import type { ClaimPolicy, GuildSettings } from '../types'
+
+const CLAIM_POLICY_LABEL: Record<ClaimPolicy, string> = {
+  anyone: 'Anyone',
+  members: 'Hosts, or anyone already in the party',
+  hosts: 'Hosts only',
+}
 
 export function Settings() {
   const guildData = useGuildData()
@@ -28,6 +35,7 @@ function SettingsForm({ initial }: { initial: GuildSettings }) {
   const [defaultCap, setDefaultCap] = useState(initial.defaultCap)
   const [inviters, setInviters] = useState<string[]>(initial.clientInviters || [])
   const [bumpers, setBumpers] = useState<string[]>(initial.partyBumpers || [])
+  const [claimPolicy, setClaimPolicy] = useState<ClaimPolicy>(initial.claimPolicy || 'anyone')
   const [saved, setSaved] = useState(initial)
   // User-ID allowlists share one name cache; fall back to the raw ID.
   const [memberNames, setMemberNames] = useState<Record<string, string>>({})
@@ -48,7 +56,8 @@ function SettingsForm({ initial }: { initial: GuildSettings }) {
     Number(maxParties) !== saved.maxParties ||
     Number(defaultCap) !== saved.defaultCap ||
     inviters.join() !== (saved.clientInviters || []).join() ||
-    bumpers.join() !== (saved.partyBumpers || []).join()
+    bumpers.join() !== (saved.partyBumpers || []).join() ||
+    claimPolicy !== (saved.claimPolicy || 'anyone')
 
   const chipList = (ids: string[], emptyText: string, onRemove: (id: string) => void) => (
     ids.length === 0
@@ -81,6 +90,7 @@ function SettingsForm({ initial }: { initial: GuildSettings }) {
           defaultCap: Number(defaultCap),
           clientInviters: inviters,
           partyBumpers: bumpers,
+          claimPolicy,
         }),
       })
       guildData.setSettings(s)
@@ -142,6 +152,23 @@ function SettingsForm({ initial }: { initial: GuildSettings }) {
             bumperPicker.current?.clear()
           }}
         />
+      </AllowList>
+
+      <AllowList
+        icon={<Hand />}
+        title="Unclaimed parties"
+        description="Hosts (dashboard admins and members with Manage Server) can post a party with no owner using /party create unclaimed:True or the Create form here. Whoever claims it becomes its owner. Hosts can always claim."
+      >
+        <Field label="Who can claim">
+          <Select value={claimPolicy} onValueChange={v => setClaimPolicy(v as ClaimPolicy)}>
+            <SelectTrigger className="w-full sm:w-80"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {(Object.keys(CLAIM_POLICY_LABEL) as ClaimPolicy[]).map(k => (
+                <SelectItem key={k} value={k}>{CLAIM_POLICY_LABEL[k]}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
       </AllowList>
 
       <div className="sticky bottom-4 z-10 flex items-center justify-between gap-3 rounded-xl border bg-card/95 px-4 py-3 shadow-lg backdrop-blur">

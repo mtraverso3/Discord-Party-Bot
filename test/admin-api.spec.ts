@@ -158,6 +158,25 @@ describe("channels must belong to the admin's guild", () => {
     expect(posts).toEqual([`/api/v10/channels/${TEXT}/messages`])
   })
 
+  it('posts an unclaimed party that the admin is not added to', async () => {
+    const g = `cg${++seq}`
+    const res = await api(g, 'POST', '/parties', { unclaimed: true, channelId: TEXT, game: 'Other' })
+    expect(res.status).toBe(200)
+    const party = await res.json<any>()
+    expect(party.ownerId).toBe('')
+    expect(party.members).toEqual([])
+    expect(party.createdBy).toBe('1')
+    expect(party.name).toBe('Open Other party')
+
+    // It can't be closed while nobody owns it, but a member can be made owner.
+    expect((await api(g, 'POST', `/parties/${party.id}/close`)).status).toBe(400)
+    await getParty(env.DB, g, party.id)
+    expect((await api(g, 'POST', `/parties/${party.id}/members`, { userId: 'inguild' })).status).toBe(200)
+    const promoted = await api(g, 'POST', `/parties/${party.id}/members/inguild/promote`)
+    expect(promoted.status).toBe(200)
+    expect((await promoted.json<any>()).ownerId).toBe('inguild')
+  })
+
   it("refuses another server's text or voice channel", async () => {
     expect((await create(`cg${++seq}`, { channelId: FOREIGN })).status).toBe(400)
     expect((await create(`cg${++seq}`, { voiceChannelId: FOREIGN })).status).toBe(400)

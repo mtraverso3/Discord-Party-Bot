@@ -4,6 +4,7 @@ const HOUR_MS = 60 * 60 * 1000
 
 // Mirrors the Worker's auto-disband schedule so the UI can show deadlines.
 export function inactivityMs(p: Party): number {
+  if (p.ownerId === '') return 12 * HOUR_MS   // unclaimed: nobody to bump it
   if (p.members.length >= p.maxSize || p.queue.length > 0) return 12 * HOUR_MS
   if (p.members.length > 1) return 6 * HOUR_MS
   return 2 * HOUR_MS

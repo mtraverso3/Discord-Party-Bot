@@ -16,7 +16,8 @@ assets alike.
   upcoming auto-disbands.
 - **Parties**: everything the owner commands can do (edit, close/open, members,
   queue, banlist, disband) plus search and sort, auto-refresh, queue reordering,
-  embed bumping, and creating a party on a member's behalf.
+  embed bumping, and creating a party on a member's behalf or unclaimed (no
+  owner yet; promote a member to give it one).
 - **Templates**: reusable party blueprints (title, description, game, cap, voice
   channel, banlist) that spin up a party for any member in one form.
 - **History**: every past and present party, with a timeline of who came and
@@ -34,7 +35,8 @@ assets alike.
   your own custom games and switch any game on or off. Changes save
   immediately. Discord's select menus cap the enabled list at 25.
 - **Settings**: the per-guild limits the bot enforces, such as max concurrent
-  parties, default player cap and desktop client inviters.
+  parties, default player cap and desktop client inviters, and who may claim
+  an [unclaimed party](commands.md#unclaimed-parties).
 
 ## Setup
 

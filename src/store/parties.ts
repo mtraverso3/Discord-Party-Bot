@@ -1,6 +1,6 @@
 import type { RulesAccess } from '../lib/rules'
 import type {
-  ApproveResult, BanList, CloseResult, DenyResult, DisbandResult, ForceAddResult,
+  ApproveResult, BanList, ClaimResult, CloseResult, DenyResult, DisbandResult, ForceAddResult,
   JoinResult, LeaveResult, MoveQueueResult, OpenResult, PartyData, PartyMember,
   PromoteResult, QueueEntry, RemoveResult, SetBanlistResult, SetIgnResult,
   ToggleAwayResult, UpdateResult, UserRef,
@@ -17,8 +17,21 @@ const HOUR = 60 * 60 * 1000
 export const INACTIVITY_SOLO_MS = 2 * HOUR
 export const INACTIVITY_PARTIAL_MS = 6 * HOUR
 export const INACTIVITY_FULL_MS = 12 * HOUR
+export const INACTIVITY_UNCLAIMED_MS = 12 * HOUR
 
 const MAX_BANLIST = 50
+
+/**
+ * parties.owner_id of a party nobody owns yet. A sentinel rather than NULL so
+ * the column could stay NOT NULL without rebuilding the table (see
+ * migrations/0020_unclaimed_parties.sql). No Discord user ID is empty, so an
+ * owner check `party.ownerId === userId` can never match a real user here.
+ */
+export const UNCLAIMED = ''
+
+export function isUnclaimed(party: { ownerId: string }): boolean {
+  return party.ownerId === UNCLAIMED
+}
 
 // ── Row mapping ──────────────────────────────────────────────────────────────
 
@@ -29,6 +42,7 @@ interface PartyRow {
   description: string
   game: string
   owner_id: string
+  created_by: string | null
   max_size: number
   voice_channel_id: string | null
   is_closed: number
@@ -107,6 +121,7 @@ function toParty(row: PartyRow, memberRows: MemberRow[], banRows: BanRow[]): Par
     game: row.game,
     ownerId: row.owner_id,
     ownerName,
+    ...(row.created_by ? { createdBy: row.created_by } : {}),
     maxSize: row.max_size,
     voiceChannelId: row.voice_channel_id ?? undefined,
     isClosed: !!row.is_closed,
@@ -282,7 +297,10 @@ export interface CreatePartyInput {
   name: string
   description: string
   game: string
-  owner: UserRef
+  /** null posts the party unclaimed: no owner, and nobody is added to it. */
+  owner: UserRef | null
+  /** Who asked for the party; defaults to the owner. */
+  createdBy?: string
   maxSize: number
   voiceChannelId?: string
   rulesRequired?: boolean
@@ -294,9 +312,10 @@ export type CreatePartyResult =
 
 export async function createParty(db: D1Database, input: CreatePartyInput, rules?: RulesAccess): Promise<CreatePartyResult> {
   // No row to consult yet — the caller says whether this party is gated.
-  if (input.rulesRequired) await rules?.require(input.guildId, input.owner.userId)
+  const owner = input.owner
+  if (input.rulesRequired && owner) await rules?.require(input.guildId, owner.userId)
 
-  if (!input.id || !input.guildId || !input.owner.userId) {
+  if (!input.id || !input.guildId || (owner && !owner.userId)) {
     return { ok: false, error: 'invalid', message: 'create requires id, guildId, and an owner' }
   }
   if (!Number.isInteger(input.maxSize) || input.maxSize < 1 || input.maxSize > 50) {
@@ -304,25 +323,29 @@ export async function createParty(db: D1Database, input: CreatePartyInput, rules
   }
 
   const now = Date.now()
-  const name = input.name.trim() || `${input.owner.displayName}'s party`
+  const name = input.name.trim() || (owner ? `${owner.displayName}'s party` : 'Open party')
   try {
     // One transaction: the party row and the owner's membership. The member
     // PK (guild_id, user_id) rejects an owner who's already in a party, and
     // the parties PK rejects an ID collision — either failure rolls back both.
-    await db.batch([
+    // An unclaimed party has no owner row at all.
+    const stmts = [
       db.prepare(`
-        INSERT INTO parties (guild_id, id, name, description, game, owner_id, max_size,
+        INSERT INTO parties (guild_id, id, name, description, game, owner_id, created_by, max_size,
                              voice_channel_id, is_closed, rules_required, created_at, last_activity_at)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?10, ?9, ?9)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?11, ?7, ?8, 0, ?10, ?9, ?9)
       `).bind(input.guildId, input.id, name, input.description, input.game,
-        input.owner.userId, input.maxSize, input.voiceChannelId ?? null, now,
-        input.rulesRequired ? 1 : 0),
-      db.prepare(`
+        owner?.userId ?? UNCLAIMED, input.maxSize, input.voiceChannelId ?? null, now,
+        input.rulesRequired ? 1 : 0, input.createdBy ?? owner?.userId ?? null),
+    ]
+    if (owner) {
+      stmts.push(db.prepare(`
         INSERT INTO party_members (guild_id, user_id, party_id, role, username, display_name, ign, position, joined_at)
         VALUES (?1, ?2, ?3, 'member', ?4, ?5, ?6, 1, ?7)
-      `).bind(input.guildId, input.owner.userId, input.id,
-        input.owner.username, input.owner.displayName, input.owner.ign ?? null, now),
-    ])
+      `).bind(input.guildId, owner.userId, input.id,
+        owner.username, owner.displayName, owner.ign ?? null, now))
+    }
+    await db.batch(stmts)
   } catch (e) {
     if (isUniqueViolation(e)) {
       const message = (e as Error).message.includes('parties')
@@ -587,18 +610,92 @@ export async function promoteOwner(
   await db.batch([
     db.prepare(`
       UPDATE parties SET owner_id = ?3, last_activity_at = ?4
-      WHERE guild_id = ?1 AND id = ?2
+      WHERE guild_id = ?1 AND id = ?2 AND owner_id = ?5
         AND EXISTS (SELECT 1 FROM party_members WHERE guild_id = ?1 AND party_id = ?2 AND user_id = ?3 AND role = 'member')
-    `).bind(guildId, partyId, userId, Date.now()),
+    `).bind(guildId, partyId, userId, Date.now(), party.ownerId),
   ])
   const after = await getParty(db, guildId, partyId)
   if (after?.ownerId === userId) {
-    await history.logEvent(db, guildId, partyId, 'owner_changed', {
+    await history.logEvent(db, guildId, partyId, isUnclaimed(party) ? 'claimed' : 'owner_changed', {
       userId, displayName: after.members.find(m => m.userId === userId)?.displayName,
       detail: { from: party.ownerId, to: userId },
     })
   }
   return { status: 'promoted', data: after ?? undefined }
+}
+
+/**
+ * Take ownership of an unclaimed party. A member just gets the crown; anyone
+ * else is added as a member in the same transaction, so a claim never pushes
+ * the party over its cap. Who is *allowed* to claim is the caller's call (it
+ * depends on the server's claim policy and the caller's permissions).
+ *
+ * Exactly one of several simultaneous claims wins: the owner is only set
+ * while it is still empty, and the member insert only lands for whoever that
+ * update just made owner.
+ */
+export async function claimParty(
+  db: D1Database, guildId: string, partyId: string, user: UserRef, rules?: RulesAccess,
+): Promise<ClaimResult> {
+  const party = await getParty(db, guildId, partyId)
+  if (!party) return { status: 'not_found' }
+  if (!isUnclaimed(party)) return { status: 'already_claimed', data: party }
+
+  const isMember = party.members.some(m => m.userId === user.userId)
+  const isQueued = party.queue.some(q => q.userId === user.userId)
+  if (!isMember) {
+    const membership = await getUserMembership(db, guildId, user.userId)
+    if (membership && membership.partyId !== partyId) return { status: 'in_other_party', data: party }
+    if (party.members.length >= party.maxSize) return { status: 'full', data: party }
+    await requirePartyApproval(db, rules, guildId, partyId, user.userId)
+  }
+
+  const now = Date.now()
+  const setOwner = db.prepare(`
+    UPDATE parties SET owner_id = ?3, last_activity_at = ?4
+    WHERE guild_id = ?1 AND id = ?2 AND owner_id = ''
+      AND (EXISTS (SELECT 1 FROM party_members WHERE guild_id = ?1 AND party_id = ?2 AND user_id = ?3 AND role = 'member')
+           OR (SELECT COUNT(*) FROM party_members m WHERE m.guild_id = ?1 AND m.party_id = ?2 AND m.role = 'member') < max_size)
+  `).bind(guildId, partyId, user.userId, now)
+
+  try {
+    if (isMember) {
+      await setOwner.run()
+    } else {
+      await db.batch([
+        setOwner,
+        isQueued
+          ? db.prepare(`
+              UPDATE party_members SET role = 'member', joined_at = ?4, queued_at = NULL
+              WHERE guild_id = ?1 AND party_id = ?2 AND user_id = ?3 AND role = 'queued'
+                AND EXISTS (SELECT 1 FROM parties WHERE guild_id = ?1 AND id = ?2 AND owner_id = ?3)
+            `).bind(guildId, partyId, user.userId, now)
+          : db.prepare(`
+              INSERT INTO party_members (guild_id, user_id, party_id, role, username, display_name, ign, position, joined_at)
+              SELECT ?1, ?3, ?2, 'member', ?4, ?5, ?6, ${nextPositionSql()}, ?7
+              FROM parties p WHERE p.guild_id = ?1 AND p.id = ?2 AND p.owner_id = ?3
+            `).bind(guildId, partyId, user.userId, user.username, user.displayName, user.ign ?? null, now),
+        assignBanStmt(db, guildId, partyId, user.userId),
+      ])
+    }
+  } catch (e) {
+    // Joined another party between the check above and the insert.
+    if (isUniqueViolation(e)) return { status: 'in_other_party', data: party }
+    throw e
+  }
+
+  const after = await getParty(db, guildId, partyId)
+  if (!after) return { status: 'not_found' }
+  if (after.ownerId !== user.userId) {
+    return isUnclaimed(after) ? { status: 'full', data: after } : { status: 'already_claimed', data: after }
+  }
+  if (!isMember) {
+    await history.logEvent(db, guildId, partyId, isQueued ? 'approved' : 'joined',
+      { userId: user.userId, displayName: user.displayName })
+  }
+  await history.logEvent(db, guildId, partyId, 'claimed', { userId: user.userId, displayName: user.displayName })
+  await history.setSessionOwner(db, guildId, partyId, user.userId, user.displayName)
+  return { status: 'claimed', data: after, joined: !isMember }
 }
 
 // ── Party-level mutations ────────────────────────────────────────────────────
@@ -607,6 +704,8 @@ export async function closeParty(db: D1Database, guildId: string, partyId: strin
   const party = await getParty(db, guildId, partyId)
   if (!party) return { status: 'not_found' }
   if (party.ownerId !== requesterId) return { status: 'unauthorized', data: party }
+  // Nobody could approve the queue of a closed party with no owner.
+  if (isUnclaimed(party)) return { status: 'unclaimed', data: party }
   if (party.isClosed) return { status: 'already_closed', data: party }
 
   await db.prepare('UPDATE parties SET is_closed = 1, last_activity_at = ?3 WHERE guild_id = ?1 AND id = ?2')
@@ -845,7 +944,9 @@ export async function disbandAllParties(db: D1Database, guildId: string): Promis
 
 // ── Inactivity sweep (cron) ──────────────────────────────────────────────────
 
-function inactivityMs(memberCount: number, queueCount: number, maxSize: number): number {
+function inactivityMs(memberCount: number, queueCount: number, maxSize: number, unclaimed = false): number {
+  // A posted-ahead lobby has nobody to bump it and may sit empty for a while.
+  if (unclaimed) return INACTIVITY_UNCLAIMED_MS
   if (memberCount >= maxSize || queueCount > 0) return INACTIVITY_FULL_MS
   if (memberCount > 1) return INACTIVITY_PARTIAL_MS
   return INACTIVITY_SOLO_MS
@@ -858,7 +959,7 @@ function inactivityMs(memberCount: number, queueCount: number, maxSize: number):
  */
 export async function sweepInactiveParties(db: D1Database, now = Date.now()): Promise<Array<{ party: PartyData; thresholdMs: number }>> {
   const { results } = await db.prepare(`
-    SELECT p.guild_id, p.id, p.max_size, p.last_activity_at,
+    SELECT p.guild_id, p.id, p.max_size, p.last_activity_at, p.owner_id,
       COALESCE(SUM(CASE WHEN m.role = 'member' THEN 1 ELSE 0 END), 0) AS member_count,
       COALESCE(SUM(CASE WHEN m.role = 'queued' THEN 1 ELSE 0 END), 0) AS queue_count
     FROM parties p
@@ -866,13 +967,13 @@ export async function sweepInactiveParties(db: D1Database, now = Date.now()): Pr
     WHERE p.last_activity_at < ?1
     GROUP BY p.guild_id, p.id
   `).bind(now - INACTIVITY_SOLO_MS).all<{
-    guild_id: string; id: string; max_size: number; last_activity_at: number
+    guild_id: string; id: string; max_size: number; last_activity_at: number; owner_id: string
     member_count: number; queue_count: number
   }>()
 
   const out: Array<{ party: PartyData; thresholdMs: number }> = []
   for (const row of results) {
-    const threshold = inactivityMs(row.member_count, row.queue_count, row.max_size)
+    const threshold = inactivityMs(row.member_count, row.queue_count, row.max_size, row.owner_id === UNCLAIMED)
     if (now - row.last_activity_at < threshold) continue
     const party = await getParty(db, row.guild_id, row.id)
     if (!party) continue

@@ -4,7 +4,9 @@ import { createPartyAndEmbed, repostPartyEmbed, tryMarkDisbanded, trySyncEmbed }
 import * as parties from '../store/parties'
 import { IGN_MAX, getIgnMap, getUserIgn, getUserProfile, saveUserIgn } from '../store/profiles'
 import { MAX_ENABLED_GAMES } from '../lib/games'
-import { enabledGames, gameAllowed, getGuildSettings, isKnownGame, sanitizeSettings, saveGuildSettings } from '../store/settings'
+import {
+  CLAIM_POLICIES, enabledGames, gameAllowed, getGuildSettings, isKnownGame, sanitizeSettings, saveGuildSettings,
+} from '../store/settings'
 import { createTemplate, deleteTemplate, getTemplate, getTemplates, updateTemplate } from '../store/templates'
 import { appendAudit, getAudit } from '../store/audit'
 import { getRulesGate } from '../store/rules'
@@ -145,7 +147,7 @@ export async function handleAdminApi(req: Request, env: AppBindings, url: URL, e
     const hm = path.match(/^\/history\/([^/]+)$/)
     if (hm && method === 'GET') return await getHistoryDetail(env, guildId!, hm[1]!)
     if (path === '/parties' && method === 'GET') return json(await parties.listParties(env.DB, guildId!))
-    if (path === '/parties' && method === 'POST') return await createOne(env, guildId!, body)
+    if (path === '/parties' && method === 'POST') return await createOne(env, guildId!, body, identity.userId)
     if (path === '/channels' && method === 'GET') return await listChannels(env, guildId!, url.searchParams.get('kind'))
     if (path === '/members/resolve' && method === 'GET') return await resolveMembers(env, guildId!, url.searchParams.get('ids'))
     if (path === '/members/avatars' && method === 'GET') return await memberAvatars(env, guildId!, url.searchParams.get('ids'))
@@ -162,7 +164,7 @@ export async function handleAdminApi(req: Request, env: AppBindings, url: URL, e
       const sub = tm[2] ?? ''
       if (sub === '' && method === 'PATCH')  return await updateTemplateRoute(env, guildId!, templateId, body)
       if (sub === '' && method === 'DELETE') return await deleteTemplateRoute(env, guildId!, templateId)
-      if (sub === '/apply' && method === 'POST') return await applyTemplate(env, guildId!, templateId, body)
+      if (sub === '/apply' && method === 'POST') return await applyTemplate(env, guildId!, templateId, body, identity.userId)
     }
 
     const m = path.match(/^\/parties\/([^/]+)(\/.*)?$/)
@@ -260,6 +262,9 @@ async function patchSettings(env: AppBindings, guildId: string, body: any): Prom
   }
   if (body.disabledGames != null && !Array.isArray(body.disabledGames)) {
     return json({ error: 'disabledGames must be an array of game names' }, 400)
+  }
+  if (body.claimPolicy != null && !CLAIM_POLICIES.includes(body.claimPolicy)) {
+    return json({ error: `claimPolicy must be one of ${CLAIM_POLICIES.join(', ')}` }, 400)
   }
 
   const settings = sanitizeSettings({ ...current, ...body })
@@ -452,10 +457,12 @@ async function patchOne(env: AppBindings, guildId: string, partyId: string, body
  * owner/channel/game/cap, spin up the party + embed, and optionally seed a
  * banlist. `body` carries the resolved party fields.
  */
-async function spawnParty(env: AppBindings, guildId: string, body: any): Promise<Response> {
-  const ownerId = (body.ownerId ?? '').toString().trim()
+async function spawnParty(env: AppBindings, guildId: string, body: any, createdBy?: string): Promise<Response> {
+  // `unclaimed: true` posts the party with no owner for someone to claim.
+  const unclaimed = body.unclaimed === true
+  const ownerId = unclaimed ? '' : (body.ownerId ?? '').toString().trim()
   const channelId = (body.channelId ?? '').toString().trim()
-  if (!ownerId) return json({ error: 'ownerId required' }, 400)
+  if (!ownerId && !unclaimed) return json({ error: 'ownerId required (or unclaimed: true)' }, 400)
   if (!channelId) return json({ error: 'channelId (text channel for the embed) required' }, 400)
   const voiceChannelId = (body.voiceChannelId ?? '').toString() || undefined
   const channels = await checkGuildChannels(env, guildId, [
@@ -467,13 +474,13 @@ async function spawnParty(env: AppBindings, guildId: string, body: any): Promise
   const [settings, partyCount, existingPartyId, member] = await Promise.all([
     getGuildSettings(env.DB, guildId),
     parties.countParties(env.DB, guildId),
-    parties.getUserPartyId(env.DB, guildId, ownerId),
-    getGuildMember(env.DISCORD_BOT_TOKEN, guildId, ownerId).catch(() => null),
+    unclaimed ? null : parties.getUserPartyId(env.DB, guildId, ownerId),
+    unclaimed ? null : getGuildMember(env.DISCORD_BOT_TOKEN, guildId, ownerId).catch(() => null),
   ])
 
   if (partyCount >= settings.maxParties) return json({ error: `Guild already has ${settings.maxParties} active parties` }, 400)
   if (existingPartyId) return json({ error: `Owner is already in party ${existingPartyId}` }, 400)
-  if (!member?.user) return json({ error: 'Owner is not in this guild' }, 404)
+  if (!unclaimed && !member?.user) return json({ error: 'Owner is not in this guild' }, 404)
 
   const game = (body.game ?? 'Other').toString()
   if (!isKnownGame(settings, game)) return json({ error: 'Unknown game' }, 400)
@@ -482,14 +489,21 @@ async function spawnParty(env: AppBindings, guildId: string, body: any): Promise
   const maxSize = body.maxSize != null ? Number(body.maxSize) : settings.defaultCap
   if (!Number.isInteger(maxSize) || maxSize < 2 || maxSize > 50) return json({ error: 'maxSize must be 2–50' }, 400)
 
-  const displayName = member.nick ?? member.user.global_name ?? member.user.username
-  const ign = await getUserIgn(env.DB, ownerId, game)
+  const owner = member?.user
+    ? {
+        id: ownerId,
+        username: member.user.username,
+        displayName: member.nick ?? member.user.global_name ?? member.user.username,
+        ign: await getUserIgn(env.DB, ownerId, game),
+      }
+    : null
 
   const result = await createPartyAndEmbed(env, {
     guildId,
     channelId,
-    owner: { id: ownerId, username: member.user.username, displayName, ign },
-    name: (body.name ?? '').toString().trim().slice(0, 100) || `${displayName}'s party`,
+    owner,
+    createdBy: createdBy ?? undefined,
+    name: (body.name ?? '').toString().trim().slice(0, 100) || (owner ? `${owner.displayName}'s party` : `Open ${game} party`),
     description: (body.description ?? '').toString().slice(0, 1000),
     game,
     maxSize,
@@ -514,8 +528,8 @@ async function spawnParty(env: AppBindings, guildId: string, body: any): Promise
   return json(result.party)
 }
 
-async function createOne(env: AppBindings, guildId: string, body: any): Promise<Response> {
-  return spawnParty(env, guildId, body)
+async function createOne(env: AppBindings, guildId: string, body: any, createdBy?: string): Promise<Response> {
+  return spawnParty(env, guildId, body, createdBy)
 }
 
 async function createTemplateRoute(env: AppBindings, guildId: string, body: any): Promise<Response> {
@@ -536,12 +550,15 @@ async function deleteTemplateRoute(env: AppBindings, guildId: string, id: string
 }
 
 /** Create a live party from a saved template, overriding owner/channel/voice. */
-async function applyTemplate(env: AppBindings, guildId: string, templateId: string, body: any): Promise<Response> {
+async function applyTemplate(
+  env: AppBindings, guildId: string, templateId: string, body: any, createdBy?: string,
+): Promise<Response> {
   const template = await getTemplate(env.DB, guildId, templateId)
   if (!template) return json({ error: 'Template not found' }, 404)
 
   return spawnParty(env, guildId, {
     ownerId: body.ownerId,
+    unclaimed: body.unclaimed === true,
     channelId: body.channelId,
     name: template.name,
     description: template.description,
@@ -552,7 +569,7 @@ async function applyTemplate(env: AppBindings, guildId: string, templateId: stri
     banlist: template.banlist,
     // The apply form may override, but the template's setting is the default.
     rulesRequired: body.rulesRequired != null ? !!body.rulesRequired : template.rulesRequired,
-  })
+  }, createdBy)
 }
 
 async function bumpOne(env: AppBindings, guildId: string, partyId: string, body: any): Promise<Response> {
@@ -685,6 +702,7 @@ async function closeOne(env: AppBindings, guildId: string, partyId: string): Pro
   if (!party) return json({ error: 'Party not found' }, 404)
   const result = await parties.closeParty(env.DB, guildId, partyId, party.ownerId)
   if (result.status === 'already_closed') return json({ error: 'already closed' }, 400)
+  if (result.status === 'unclaimed') return json({ error: "An unclaimed party can't be closed. Give it an owner first." }, 400)
   await trySyncEmbed(env, result.data)
   return json(result.data)
 }
