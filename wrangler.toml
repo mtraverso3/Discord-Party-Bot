@@ -75,9 +75,14 @@ new_sqlite_classes = ["PartyState"]
 tag = "v2"
 deleted_classes = ["PartyState"]
 
+# Logs and traces are also exported over OTLP to Dash0. The destinations are
+# defined in the Cloudflare dashboard (Workers Observability > Destinations)
+# with Dash0's endpoints and an "Authorization: Bearer <token>" header; the
+# names here must match them. persist keeps a copy in the Cloudflare dashboard.
 [observability.logs]
 enabled = true
 invocation_logs = true
+destinations = ["dash0-logs"]
 
 # Traces record every outbound fetch (Discord, Riot) and D1 query with its
 # status and timing, so a failed reply shows up even where no code logs it.
@@ -85,6 +90,7 @@ invocation_logs = true
 [observability.traces]
 enabled = true
 head_sampling_rate = 1
+destinations = ["dash0-traces"]
 
 # Secrets set via: wrangler secret put SECRET_NAME
 # DISCORD_PUBLIC_KEY, DISCORD_BOT_TOKEN, DISCORD_APPLICATION_ID
