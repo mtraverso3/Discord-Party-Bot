@@ -26,8 +26,9 @@ lobby before whoever runs it is online. Hosts are dashboard admins for the
 server and members with **Manage Server**. Posting one doesn't put you in it,
 so you can post several.
 
-- Anyone can join or queue right away. The embed is blurple, its footer says
-  **🙋 UNCLAIMED**, and it has a **🙋 Claim** button.
+- Anyone can join or queue right away. The embed is blurple, shows
+  **Host: Nobody yet** with who posted it, its footer says **UNCLAIMED**, and
+  it has a **Claim** button.
 - Claiming makes you the owner. If you're not in the party you're added, which
   needs a free slot. A host claiming a full party they aren't in gets a picker
   to hand it to one of its members instead.

@@ -159,7 +159,7 @@ async function openCreateModal(c: CommandContext<AppEnv>) {
  */
 function ownerOnly(party: PartyData | undefined, action: string): string {
   return party && parties.isUnclaimed(party)
-    ? `This party has no host yet. Claim it first (**🙋 Claim** or \`/party claim\`), then you can ${action}.`
+    ? `This party has no host yet. Claim it first with the **Claim** button or \`/party claim\`, then you can ${action}.`
     : `Only the party owner can ${action}.`
 }
 
@@ -342,9 +342,10 @@ async function list(c: CommandContext<AppEnv>, guildId: string) {
   }
 
   const lines = all.map(party => {
-    const status = party.isClosed ? '🔒' : parties.isUnclaimed(party) ? '🙋' : party.members.length >= party.maxSize ? '🟡' : '🟢'
+    const status = party.isClosed ? '🔒' : party.members.length >= party.maxSize ? '🟡' : '🟢'
     const queueNote = party.queue.length > 0 ? ` *(${party.queue.length} queued)*` : ''
-    return `${status} **${party.name}** \`${party.id}\` — ${party.game} — ${party.members.length}/${party.maxSize}${queueNote}`
+    const hostNote = parties.isUnclaimed(party) ? ' · *unclaimed*' : ''
+    return `${status} **${party.name}** \`${party.id}\` — ${party.game} — ${party.members.length}/${party.maxSize}${queueNote}${hostNote}`
   })
 
   return c.followup({
@@ -352,7 +353,7 @@ async function list(c: CommandContext<AppEnv>, guildId: string) {
       title: 'Active Parties',
       description: joinWithin(lines, EMBED_DESCRIPTION_MAX),
       color: 0x5865f2,
-      footer: { text: 'Use /party join <name or ID> to join · 🟢 open · 🟡 full · 🔒 closed · 🙋 unclaimed (/party claim)' },
+      footer: { text: 'Use /party join <name or ID> to join · 🟢 open · 🟡 full · 🔒 closed' },
     }],
     flags: 64,
   })
@@ -362,7 +363,7 @@ async function list(c: CommandContext<AppEnv>, guildId: string) {
 
 /**
  * Claim an unclaimed party: the one named, else the one you're in, else the
- * only unclaimed party on the server. Same flow as the 🙋 Claim button.
+ * only unclaimed party on the server. Same flow as the Claim button.
  */
 async function claim(
   c: CommandContext<AppEnv>, guildId: string, userId: string, username: string, displayName: string,

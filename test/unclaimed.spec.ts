@@ -177,15 +177,17 @@ describe('unclaimed embed', () => {
     const g = guild()
     const party = await unclaimedParty(g, 3, [A])
     const embed = buildPartyEmbed(party)
-    expect(embed.footer.text).toContain('UNCLAIMED')
-    expect(embed.description).toContain('No host yet')
-    expect(embed.description).toContain(`<@${HOST}>`)
-    expect(embed.description).toContain('Bring snacks')
-    const ids = buildPartyComponents(party)[0]!.components.map((b: any) => b.custom_id)
-    expect(ids).toContain('party_claim;UNC001')
+    expect(embed.footer.text).toContain('· UNCLAIMED ·')
+    expect(embed.description).toBe('Bring snacks')
+    const host = embed.fields[0]!
+    expect(host.name).toBe('Host')
+    expect(host.value).toContain('Nobody yet')
+    expect(host.value).toContain(`<@${HOST}>`)
+    const claim = buildPartyComponents(party)[0]!.components.find((b: any) => b.custom_id === 'party_claim;UNC001')
+    expect(claim).toMatchObject({ label: 'Claim' })
 
     const claimed = (await parties.claimParty(env.DB, g, 'UNC001', user(A))).data!
-    expect(buildPartyEmbed(claimed).description).toBe('Bring snacks')
+    expect(buildPartyEmbed(claimed).fields.map(f => f.name)).not.toContain('Host')
     expect(buildPartyComponents(claimed)[0]!.components.map((b: any) => b.custom_id)).not.toContain('party_claim;UNC001')
   })
 
