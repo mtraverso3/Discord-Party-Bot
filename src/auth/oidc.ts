@@ -22,6 +22,7 @@ import { publicJwk, signRs256, verifyRs256, sha256B64url, timingSafeEqual, type 
 import { consumeOidcCode, generateOidcCode, isAdmin, writeOidcCode } from '../store/adminAuth'
 import { readSession, page, normalizeBaseUrl } from './session'
 import { clientIp, rateLimited } from '../lib/rate-limit'
+import { log } from '../lib/telemetry'
 
 const ID_TOKEN_TTL_S = 60 * 60
 const SUPPORTED_SCOPES = 'openid email profile'
@@ -46,7 +47,7 @@ function config(env: AppBindings): OidcConfig | null {
   try {
     jwk = JSON.parse(OIDC_PRIVATE_JWK)
   } catch {
-    console.error('OIDC_PRIVATE_JWK is not valid JSON')
+    log.error('OIDC_PRIVATE_JWK is not valid JSON')
     return null
   }
   const redirectUris = new Set<string>()

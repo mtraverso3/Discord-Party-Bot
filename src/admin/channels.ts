@@ -1,5 +1,6 @@
 import type { AppBindings } from '../types'
 import { getGuildChannels } from '../lib/discord'
+import { log } from '../lib/telemetry'
 
 const VOICE_TYPES = [2, 13]  // voice, stage
 
@@ -20,7 +21,7 @@ export async function checkGuildChannels(
   try {
     channels = await getGuildChannels(env.DISCORD_BOT_TOKEN, guildId)
   } catch (e) {
-    console.warn(`channel check failed for guild ${guildId}:`, e)
+    log.warn('channel check failed', { guildId, error: e })
     return { ok: false, error: "Couldn't check that channel with Discord. Try again.", status: 502 }
   }
   for (const { id, kind } of checks) {

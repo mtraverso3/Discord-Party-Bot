@@ -57,3 +57,11 @@ then runs in **maintenance mode**:
   `custom_id` formats.
 - **Slash commands** re-register after the deploy (`re-register-on-merge`), so
   the Worker must handle a command option before it is registered.
+
+## Logs and traces
+
+Workers Observability records every log line and trace span (`[observability]` in `wrangler.toml`) and exports both to Dash0 through the `dash0-logs` and `dash0-traces` destinations, which are set up in the Cloudflare dashboard.
+
+- Log through `log.info/warn/error` from `src/lib/telemetry.ts`, not `console`. Keep the message constant and put IDs in fields (`guildId`, `partyId`, `userId`), so they can be filtered on. Pass a caught error as `error`, which keeps its stack. `log.error` also marks the trace as failed.
+- Interaction traces are named `interaction <command or button>` and carry `discord.guild.id` and `discord.user.id`. Admin and client API traces are named after their route, with IDs collapsed (`/admin/api/parties/:party`).
+- Each cron job runs in a span named `cron: <job>` with its counts as attributes, and logs one summary line only when it did something.

@@ -6,6 +6,7 @@ import {
   clearSession, getMember, getRulesConfig, getRulesGate, getSession,
   grantApproval, revokeApproval, saveSession,
 } from '../store/rules'
+import { log } from '../lib/telemetry'
 
 /**
  * The member-facing rules check, as Discord interactions.
@@ -120,7 +121,7 @@ export async function handleRulesPage(c: ComponentContext<AppEnv>) {
     const { flags: _flags, ...payload } = renderRulesPage(config, Number.isFinite(page) ? page : 0, member.state === 'approved')
     return c.update().res(payload)
   } catch (e) {
-    console.error('rules page failed:', e)
+    log.error('rules page failed', { guildId, error: e })
     return c.update().res({ content: 'Could not load that page. Try `/party rules read` again.', embeds: [], components: [] })
   }
 }
@@ -247,7 +248,7 @@ export async function handleRulesStart(c: ComponentContext<AppEnv>) {
     try {
       return c.followup(await beginQuiz(c.env, guildId, userId))
     } catch (e) {
-      console.error('rules start failed:', e)
+      log.error('rules start failed', { guildId, error: e })
       return c.followup({ content: 'Could not start the rules check. Please try again.', flags: 64 })
     }
   })
@@ -309,7 +310,7 @@ export async function handleRulesStep(c: ComponentContext<AppEnv>) {
     await saveSession(c.env.DB, guildId, userId, next)
     return c.update().res(renderStep(config, next))
   } catch (e) {
-    console.error('rules step failed:', e)
+    log.error('rules step failed', { guildId, error: e })
     return stale('That step could not finish. Start a fresh rules check.')
   }
 }

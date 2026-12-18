@@ -24,6 +24,7 @@ import { maintenanceInteraction, maintenanceResponse, maintenanceUntil } from '.
 import { sweepRulesApproval } from './lib/rules-sweep'
 import { sweepStaleSessions } from './store/rules'
 import { refreshAugmentTextIfStale } from './lib/augment-text'
+import { annotate, log, nameSpan, routeOf, withSpan } from './lib/telemetry'
 
 // discord-hono reads DISCORD_TOKEN by default; ours is DISCORD_BOT_TOKEN.
 // Without this, every c.followup (a REST call since v0.16) would throw.
@@ -52,6 +53,10 @@ const HOUR = 60 * 60 * 1000
 export default {
   async fetch(req: Request, env: AppBindings, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url)
+    // The root span is just "GET"/"POST" by default; name it after the route
+    // (IDs collapsed) so traces group by endpoint. Interactions are renamed
+    // below once the body is parsed.
+    nameSpan(`${req.method} ${url.pathname.startsWith('/admin/assets/') ? '/admin/assets/*' : routeOf(url.pathname)}`)
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) {
       return handleAdmin(req, env)
     }
@@ -85,7 +90,7 @@ export default {
     }
     if (!(await verifyDiscordSignature(env.DISCORD_PUBLIC_KEY, sig, ts, body))) {
       // Helps diagnose a misconfigured DISCORD_PUBLIC_KEY vs. random scanner traffic.
-      console.warn('Rejected interaction with invalid signature')
+      log.warn('rejected interaction with invalid signature')
       return new Response('Invalid signature', { status: 401 })
     }
 
@@ -93,8 +98,17 @@ export default {
     try { interaction = JSON.parse(body) } catch { return new Response('Bad JSON', { status: 400 }) }
 
     // One searchable line per interaction, so "the bot didn't reply" can be
-    // matched to a user, a subcommand and what they typed.
-    if (interaction.type !== 1) console.log(describeInteraction(interaction))
+    // matched to a user, a subcommand and what they typed. The same fields go
+    // on the trace, so slow or failing interactions can be found by command.
+    const described = describeInteraction(interaction)
+    nameSpan(`interaction ${described.name}`)
+    annotate({
+      'discord.interaction.type': described.interactionType,
+      'discord.interaction.name': described.name,
+      'discord.guild.id': described.guildId,
+      'discord.user.id': described.userId,
+    })
+    if (interaction.type !== 1) log.info('interaction', described)
 
     const updating = await maintenanceInteraction(env.DB, interaction.type)
     if (updating) return updating
@@ -111,57 +125,100 @@ export default {
 
   // Parties idle past their tier's threshold are disbanded and their embeds
   // greyed out; expired link codes and client tokens are purged alongside.
-  async scheduled(_event: ScheduledController, env: AppBindings, ctx: ExecutionContext): Promise<void> {
+  // Each job runs in its own named span and logs one summary line when it did
+  // something, so a quiet run costs nothing and a busy one is easy to read.
+  async scheduled(event: ScheduledController, env: AppBindings, ctx: ExecutionContext): Promise<void> {
+    const everyMinute = event.cron === '* * * * *'
+    nameSpan(everyMinute ? 'cron every minute' : 'cron every 15 minutes')
     // Mid-deploy the schema may be half migrated; the next run catches up.
-    if ((await maintenanceUntil(env.DB)) > Date.now()) return
-    if (_event.cron === '* * * * *') {
-      ctx.waitUntil((async () => {
-        await sweepRulesApproval(env)
-        await sweepStaleSessions(env.DB)
-      })().catch(e => console.error('Rules approval sweep failed:', e)))
+    if ((await maintenanceUntil(env.DB)) > Date.now()) {
+      annotate({ 'cron.skipped': 'maintenance' })
+      return
+    }
+    if (everyMinute) {
+      ctx.waitUntil(cronJob('rules approval sweep', async () => {
+        const removed = await sweepRulesApproval(env)
+        const staleQuizzes = await sweepStaleSessions(env.DB)
+        return { removed, staleQuizzes }
+      }))
       // Every other minute, fill in who played League games the desktop client
       // reported, once Match-v5 has them (shortly after each game ends). This
       // rides on the every-minute cron: a separate "*/2" trigger was registered
       // but Cloudflare never fired it.
-      if (new Date(_event.scheduledTime).getUTCMinutes() % 2 === 0) {
-        ctx.waitUntil(resolvePendingGames(env.DB, env.RIOT_API_KEY).then(
-          resolved => { if (resolved > 0) console.log(`Resolved ${resolved} pending League game(s)`) },
-          e => console.error('game resolve sweep failed:', e),
-        ))
+      if (new Date(event.scheduledTime).getUTCMinutes() % 2 === 0) {
+        ctx.waitUntil(cronJob('league game resolve', async () => ({
+          resolved: await resolvePendingGames(env.DB, env.RIOT_API_KEY),
+        })))
       }
       return
     }
-    ctx.waitUntil((async () => {
+    ctx.waitUntil(cronJob('idle party sweep', async () => {
       const disbanded = await sweepInactiveParties(env.DB)
       for (const { party, thresholdMs } of disbanded) {
-        const reason = `inactive for ${Math.round(thresholdMs / HOUR)}h`
-        console.log(`Auto-disbanding party ${party.id} in guild ${party.guildId} — ${reason}`)
-        await tryMarkDisbanded(env, party, reason)
+        const idleHours = Math.round(thresholdMs / HOUR)
+        log.info('auto-disbanding idle party', { guildId: party.guildId, partyId: party.id, idleHours })
+        await tryMarkDisbanded(env, party, `inactive for ${idleHours}h`)
       }
       await sweepExpiredAuth(env.DB)
       await sweepExpiredAdminAuth(env.DB)
-    })().catch(e => console.error('scheduled sweep failed:', e)))
+      return { disbanded: disbanded.length }
+    }))
     // Separate from the sweep so a CommunityDragon outage can't hold it up.
-    ctx.waitUntil(refreshAugmentTextIfStale(env.DB).then(
-      count => { if (count != null) console.log(`Refreshed augment text for ${count} augments`) },
-      e => console.error('augment text refresh failed:', e),
-    ))
+    ctx.waitUntil(cronJob('augment text refresh', async () => ({
+      refreshed: (await refreshAugmentTextIfStale(env.DB)) ?? 0,
+    })))
   },
 }
 
-const INTERACTION_TYPES: Record<number, string> = { 2: 'command', 3: 'component', 4: 'autocomplete', 5: 'modal' }
+/** Run one cron job in a span named after it. Counts go on the span; a
+ *  summary line is logged only when a count is non-zero, and a failure is
+ *  logged as an error (which also marks the span failed). Never throws. */
+async function cronJob(job: string, run: () => Promise<Record<string, number>>): Promise<void> {
+  const started = Date.now()
+  try {
+    await withSpan(`cron: ${job}`, { 'cron.job': job }, async () => {
+      const counts = await run()
+      annotate(Object.fromEntries(Object.entries(counts).map(([k, v]) => [`cron.${k}`, v])))
+      if (Object.values(counts).some(n => n > 0)) {
+        log.info(`cron: ${job}`, { job, ...counts, durationMs: Date.now() - started })
+      }
+    })
+  } catch (error) {
+    log.error(`cron: ${job} failed`, { job, durationMs: Date.now() - started, error })
+  }
+}
 
-function describeInteraction(interaction: any): Record<string, unknown> {
+const INTERACTION_TYPES: Record<number, string> = { 1: 'ping', 2: 'command', 3: 'component', 4: 'autocomplete', 5: 'modal' }
+
+type DescribedInteraction = {
+  /** What was used: `party create` for a command, `party_join` for a button. */
+  name: string
+  interactionType: string
+  userId?: string
+  username?: string
+  guildId?: string
+  customId?: string
+  command?: string
+  options?: Record<string, unknown>
+}
+
+function describeInteraction(interaction: any): DescribedInteraction {
   const data = interaction.data ?? {}
   const user = interaction.member?.user ?? interaction.user ?? {}
-  const out: Record<string, unknown> = {
-    message: 'interaction',
-    type: INTERACTION_TYPES[interaction.type] ?? interaction.type,
+  // Not "type": a log field named "type" may be read as the record's own type
+  // by the log pipeline, so it gets a name of its own.
+  const out: DescribedInteraction = {
+    name: 'ping',
+    interactionType: INTERACTION_TYPES[interaction.type] ?? String(interaction.type),
     userId: user.id,
     username: user.username,
     guildId: interaction.guild_id,
   }
-  if (data.custom_id) out.customId = data.custom_id
+  if (data.custom_id) {
+    out.customId = data.custom_id
+    // custom_ids are "<handler>;<args>"; the handler part names the button.
+    out.name = String(data.custom_id).split(';')[0]!
+  }
   if (data.name) {
     // Walk subcommand groups/subcommands down to the leaf options.
     const path = [data.name]
@@ -171,6 +228,7 @@ function describeInteraction(interaction: any): Record<string, unknown> {
       options = options[0].options ?? []
     }
     out.command = path.join(' ')
+    out.name = out.command
     out.options = Object.fromEntries(options.map(o => [o.name, o.value]))
   }
   return out

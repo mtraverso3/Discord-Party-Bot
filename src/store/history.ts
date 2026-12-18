@@ -7,6 +7,7 @@
 // failed write is swallowed so it can never break the mutation that caused it.
 
 import type { PartyData } from '../types'
+import { log } from '../lib/telemetry'
 
 export type HistoryEventKind =
   | 'created' | 'joined' | 'queued' | 'left' | 'dequeued' | 'removed'
@@ -95,7 +96,7 @@ export async function openSession(db: D1Database, party: PartyData): Promise<voi
       })
     }
   } catch (e) {
-    console.warn('history.openSession failed:', e)
+    log.warn('history: openSession failed', { guildId: party.guildId, partyId: party.id, error: e })
   }
 }
 
@@ -113,7 +114,7 @@ export async function setSessionOwner(
     await db.prepare(`UPDATE party_history SET owner_id = ?2, owner_name = ?3 WHERE history_id = ?1 AND owner_id = ''`)
       .bind(historyId, ownerId, ownerName).run()
   } catch (e) {
-    console.warn('history.setSessionOwner failed:', e)
+    log.warn('history: setSessionOwner failed', { guildId, partyId, error: e })
   }
 }
 
@@ -145,7 +146,7 @@ export async function logEvent(
     if (historyId == null) return
     await insertEvent(db, historyId, { ts: Date.now(), event, ...opts })
   } catch (e) {
-    console.warn('history.logEvent failed:', e)
+    log.warn('history: logEvent failed', { guildId, partyId, event, error: e })
   }
 }
 
@@ -171,7 +172,7 @@ export async function closeSession(
     await db.prepare('UPDATE party_history SET ended_at = ?2, end_reason = ?3 WHERE history_id = ?1')
       .bind(historyId, now, reason).run()
   } catch (e) {
-    console.warn('history.closeSession failed:', e)
+    log.warn('history: closeSession failed', { guildId, partyId, error: e })
   }
 }
 

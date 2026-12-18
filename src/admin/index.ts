@@ -1,6 +1,7 @@
 import type { AppBindings } from '../types'
 import { verifyAccessJwt } from './access'
 import { handleAdminApi } from './api'
+import { log } from '../lib/telemetry'
 
 /**
  * Local development only. `wrangler dev` has no Cloudflare Access in front of
@@ -43,7 +44,7 @@ async function routeAdmin(req: Request, env: AppBindings): Promise<Response> {
 
   const devEmail = devAdminEmail(req, env)
   if (devEmail) {
-    console.warn(`admin: local dev sign-in as ${devEmail} — Access verification skipped`)
+    log.warn('admin: local dev sign-in, Access verification skipped', { email: devEmail })
     return url.pathname.startsWith('/admin/api/')
       ? handleAdminApi(req, env, url, devEmail)
       : serveSpa(req, env, url)

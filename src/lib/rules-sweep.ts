@@ -3,6 +3,7 @@ import { rulesAccess } from './rules'
 import * as parties from '../store/parties'
 import { trySyncEmbed } from './party'
 import { sendDirectMessage } from './discord'
+import { log } from './telemetry'
 
 function removalNotice(party: PartyData): string {
   const lines = [
@@ -20,12 +21,14 @@ async function notifyRemoved(env: AppBindings, party: PartyData, userId: string)
   try {
     await sendDirectMessage(env.DISCORD_BOT_TOKEN, userId, { content: removalNotice(party) })
   } catch (error) {
-    console.warn(`Rules sweep DM failed for ${userId} in ${party.guildId}/${party.id}:`, error)
+    log.warn('rules sweep: removal DM failed', { guildId: party.guildId, partyId: party.id, userId, error })
   }
 }
 
-/** Remove confirmed-unapproved entries. API failures leave data intact for retry. */
-export async function sweepRulesApproval(env: AppBindings): Promise<void> {
+/** Remove confirmed-unapproved entries. API failures leave data intact for retry.
+ *  Returns how many members and queue entries were removed. */
+export async function sweepRulesApproval(env: AppBindings): Promise<number> {
+  let removed = 0
   const policy = rulesAccess(env)
   const guilds = await env.DB.prepare(`
     SELECT DISTINCT p.guild_id FROM parties p
@@ -49,14 +52,18 @@ export async function sweepRulesApproval(env: AppBindings): Promise<void> {
             await parties.closeParty(env.DB, guildId, party.id, party.ownerId)
           } else {
             const { status } = await parties.leaveParty(env.DB, guildId, party.id, member.userId, 'removed', policy)
-            if (status === 'left' || status === 'dequeued') await notifyRemoved(env, party, member.userId)
+            if (status === 'left' || status === 'dequeued') {
+              removed++
+              await notifyRemoved(env, party, member.userId)
+            }
           }
           changed = true
         }
         if (changed) await trySyncEmbed(env, await parties.getParty(env.DB, guildId, party.id) ?? undefined)
       } catch (error) {
-        console.warn(`Rules sweep deferred for ${guildId}/${party.id}:`, error)
+        log.warn('rules sweep: party deferred to the next run', { guildId, partyId: party.id, error })
       }
     }
   }
+  return removed
 }
