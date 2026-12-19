@@ -281,15 +281,5 @@ export interface GuildSettings {
   defaultCap: number        // pre-filled player cap when creating a party
   customGames: string[]     // games this guild added on top of BUILTIN_GAMES
   disabledGames: string[]   // built-in or custom games switched off for this guild
-  clientInviters: string[]  // Discord user IDs allowed to lobby-invite from the desktop client (besides the party owner)
-  partyBumpers: string[]    // Discord user IDs allowed to bump any party they're in, even when not the owner
-  claimPolicy: ClaimPolicy  // who may claim an unclaimed party
-  hostPolicy: HostPolicy    // who may run /party host
 }
 
-/**
- * Who may claim an unclaimed party. Hosts are dashboard admins for the server
- * and members with Manage Server (or Administrator).
- */
-export type ClaimPolicy = 'anyone' | 'members' | 'hosts'
-export type HostPolicy = 'hosts' | 'anyone'

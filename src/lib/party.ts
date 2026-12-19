@@ -2,7 +2,6 @@ import { rulesAccess } from './rules'
 import type { AppBindings, PartyData } from '../types'
 import { claimEmbedRepost, createParty, disbandParty, getParty, setEmbedMessage } from '../store/parties'
 import { getRulesGate } from '../store/rules'
-import { isAdmin } from '../store/adminAuth'
 import { randomId } from './id'
 import { deleteMessage, editMessage, getChannelMessages, postMessage } from './discord'
 import { buildDisbandedEmbed, buildPartyComponents, buildPartyEmbed, isPartyEmbedMessage } from './embeds'
@@ -279,49 +278,6 @@ export function extractMemberInfo(interaction: any): {
     userId: user.id as string,
     username: user.username as string,
     displayName: (interaction.member?.nick ?? user.global_name ?? user.username) as string,
-  }
-}
-
-/**
- * Whether the caller may moderate the rules check. Discord ignores
- * default_member_permissions on subcommands, so this is enforced here rather
- * than declared in the command definition.
- */
-export function canModerateRules(interaction: any): boolean {
-  const perms = interaction.member?.permissions
-  if (!perms) return false
-  try {
-    const bits = BigInt(perms)
-    return (bits & 0x10000000n) === 0x10000000n   // Manage Roles
-      || (bits & 0x8n) === 0x8n                   // Administrator implies it
-  } catch {
-    return false
-  }
-}
-
-/**
- * A host may post unclaimed parties and claim one whatever the server's claim
- * policy: a member with Manage Server (or Administrator), or anyone on the
- * server's dashboard admin allow-list.
- */
-export async function isPartyHost(env: AppBindings, interaction: any, guildId: string, userId: string): Promise<boolean> {
-  const perms = interaction.member?.permissions
-  if (perms) {
-    try {
-      const bits = BigInt(perms)
-      if ((bits & 0x20n) === 0x20n || (bits & 0x8n) === 0x8n) return true   // Manage Server, Administrator
-    } catch { /* fall through to the allow-list */ }
-  }
-  return isAdmin(env.DB, guildId, userId)
-}
-
-export function isGuildAdmin(interaction: any): boolean {
-  const perms = interaction.member?.permissions
-  if (!perms) return false
-  try {
-    return (BigInt(perms) & 0x8n) === 0x8n
-  } catch {
-    return false
   }
 }
 

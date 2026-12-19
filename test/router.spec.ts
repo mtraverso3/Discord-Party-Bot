@@ -4,6 +4,7 @@ import worker from '../src/index'
 import * as parties from '../src/store/parties'
 import { publishRulesConfig, saveRulesGate } from '../src/store/rules'
 import { SETTINGS_DEFAULTS, saveGuildSettings } from '../src/store/settings'
+import { setGuildPermission } from '../src/store/permissions'
 import { createTemplate } from '../src/store/templates'
 
 // Interactions that go through discord-hono's router, end to end: a signed
@@ -409,14 +410,14 @@ describe('/party host', () => {
   it('is for hosts only', async () => {
     const g = guild()
     await template(g, {})
-    expect(await hostCommand(g, member(OTHER))).toContain('only hosts can use')
+    expect(await hostCommand(g, member(OTHER))).toContain('Use /party host')
     expect(await parties.listParties(env.DB, g)).toHaveLength(0)
   })
 
   it('lets anyone use it when the server allows it', async () => {
     const g = guild()
     await template(g, { hostMode: 'unclaimed' })
-    await saveGuildSettings(env.DB, g, { ...SETTINGS_DEFAULTS, hostPolicy: 'anyone' })
+    await setGuildPermission(env.DB, g, 'party.host_command', { audience: 'everyone', grants: [] }, null)
     expect(await hostCommand(g, member(OTHER))).toContain('Posted')
     expect(await parties.listParties(env.DB, g)).toHaveLength(1)
   })
@@ -476,5 +477,33 @@ describe('/party host', () => {
       data: { name: 'party', options: [{ type: 1, name: 'host', options: [{ type: 3, name: 'template', value: 'na', focused: true }] }] },
     })
     expect(body.data.choices).toEqual([{ name: 'NA Customs (default)', value: t.id }])
+  })
+})
+
+describe('/party bump permissions', () => {
+  const MOD_ROLE = '962000000000000001'
+  const bumpAs = (g: string, who: Record<string, unknown>) => send({
+    type: 2, guild_id: g, channel_id: '760000000000000001', member: who,
+    data: { name: 'party', options: [{ type: 1, name: 'bump', options: [] }] },
+  })
+  async function partyWithOther(g: string) {
+    await makeParty(g)
+    await parties.joinParty(env.DB, g, 'RTR001', { userId: OTHER, username: OTHER, displayName: 'Other' })
+  }
+
+  it("refuses a member who doesn't own the party", async () => {
+    const g = guild()
+    await partyWithOther(g)
+    await bumpAs(g, member(OTHER))
+    expect(lastReply()).toContain('Bump parties')
+  })
+
+  it('lets a member with a granted role bump', async () => {
+    const g = guild()
+    await partyWithOther(g)
+    await setGuildPermission(env.DB, g, 'party.bump', { audience: 'granted', grants: [{ type: 'role', id: MOD_ROLE }] }, null)
+    await bumpAs(g, { ...member(OTHER), roles: [MOD_ROLE] })
+    expect(lastReply()).not.toContain('Bump parties')
+    expect(calls.some(c => c.method === 'POST' && c.url.endsWith('/channels/760000000000000001/messages'))).toBe(true)
   })
 })

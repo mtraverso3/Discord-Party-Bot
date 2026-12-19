@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test'
 import { describe, expect, it, vi } from 'vitest'
-import { canBump, enabledGames, gameAllowed, getGuildSettings, guildGames, sanitizeSettings, saveGuildSettings, SETTINGS_DEFAULTS } from '../src/store/settings'
+import { enabledGames, gameAllowed, getGuildSettings, guildGames, sanitizeSettings, saveGuildSettings, SETTINGS_DEFAULTS } from '../src/store/settings'
 import { BUILTIN_GAMES, GAME_NAME_MAX, resolveGameName } from '../src/lib/games'
 import { appendAudit, getAudit } from '../src/store/audit'
 import { IGN_MAX, findUserIdByRiotId, getIgnMap, getUserProfile, saveUserIgn } from '../src/store/profiles'
@@ -61,40 +61,12 @@ describe('settings', () => {
   })
 
   it('round-trips through the database', async () => {
-    const s = { maxParties: 5, defaultCap: 4, customGames: ['Deadlock'], disabledGames: ['Other'], clientInviters: ['123456789012345678'], partyBumpers: ['234567890123456789'], claimPolicy: 'hosts' as const, hostPolicy: 'anyone' as const }
+    const s = { maxParties: 5, defaultCap: 4, customGames: ['Deadlock'], disabledGames: ['Other'] }
     await saveGuildSettings(env.DB, 'g1', s)
     expect(await getGuildSettings(env.DB, 'g1')).toEqual(s)
     // and an update overwrites, not duplicates
     await saveGuildSettings(env.DB, 'g1', { ...s, maxParties: 7 })
     expect((await getGuildSettings(env.DB, 'g1')).maxParties).toBe(7)
-  })
-
-  it('keeps /party host to hosts unless set to anyone', () => {
-    expect(sanitizeSettings({}).hostPolicy).toBe('hosts')
-    expect(sanitizeSettings({ hostPolicy: 'anyone' }).hostPolicy).toBe('anyone')
-    expect(sanitizeSettings({ hostPolicy: 'everyone!' }).hostPolicy).toBe('hosts')
-  })
-
-  it('sanitizes client inviters to unique valid Discord IDs', () => {
-    const s = sanitizeSettings({ clientInviters: ['123456789012345678', '123456789012345678', 'not-an-id', 42, '12'] })
-    expect(s.clientInviters).toEqual(['123456789012345678'])
-    expect(sanitizeSettings({}).clientInviters).toEqual([])
-    expect(sanitizeSettings({ clientInviters: 'nope' }).clientInviters).toEqual([])
-  })
-
-  it('sanitizes party bumpers to unique valid Discord IDs', () => {
-    const s = sanitizeSettings({ partyBumpers: ['123456789012345678', '123456789012345678', 'not-an-id', 42, '12'] })
-    expect(s.partyBumpers).toEqual(['123456789012345678'])
-    expect(sanitizeSettings({}).partyBumpers).toEqual([])
-    expect(sanitizeSettings({ partyBumpers: 'nope' }).partyBumpers).toEqual([])
-  })
-
-  it('canBump allows the owner and designated bumpers only', () => {
-    const settings = { ...SETTINGS_DEFAULTS, partyBumpers: ['bumper'] }
-    expect(canBump(settings, { ownerId: 'owner' }, 'owner')).toBe(true)
-    expect(canBump(settings, { ownerId: 'owner' }, 'bumper')).toBe(true)
-    expect(canBump(settings, { ownerId: 'owner' }, 'rando')).toBe(false)
-    expect(canBump(SETTINGS_DEFAULTS, { ownerId: 'owner' }, 'rando')).toBe(false)
   })
 })
 
