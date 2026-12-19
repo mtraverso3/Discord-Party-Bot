@@ -9,6 +9,7 @@ import {
 import { getGuildPermissions, setGuildPermission } from '../store/permissions'
 import { getGuildRoleInfo, getMemberDisplayName, type GuildRole } from '../lib/discord'
 import { log } from '../lib/telemetry'
+import { resolveNames } from '../lib/names'
 
 function json(data: unknown, status = 200): Response {
   return Response.json(data, { status })
@@ -36,22 +37,28 @@ async function userName(env: AppBindings, guildId: string, userId: string): Prom
   return (await getMemberDisplayName(env.DISCORD_BOT_TOKEN, guildId, userId).catch(() => null)) ?? undefined
 }
 
-/** Grants with names: role names and colours, member names, permission labels. */
+/**
+ * Grants with names: role names and colours, member names, permission labels.
+ * Member names come from `names` when given, else are resolved here in one go.
+ */
 export async function describeGrants(
-  env: AppBindings, guildId: string, grants: Grant[], roles: GuildRole[] | null,
+  env: AppBindings, guildId: string, grants: Grant[], roles: GuildRole[] | null, names?: Record<string, string>,
 ): Promise<GrantView[]> {
-  return Promise.all(grants.map(async (g): Promise<GrantView> => {
+  const userIds = grants.filter(g => g.type === 'user').map(g => g.id)
+  const memberNames = names ?? (userIds.length ? await resolveNames(env, guildId, userIds) : {})
+  return grants.map((g): GrantView => {
     if (g.type === 'role') {
       const role = roles?.find(r => r.id === g.id)
       return role ? { ...g, name: role.name, color: role.color } : { ...g, missing: roles !== null }
     }
     if (g.type === 'discord_perm') return { ...g, name: DISCORD_PERM_LABELS[g.id as keyof typeof DISCORD_PERM_LABELS] }
-    return { ...g, name: await userName(env, guildId, g.id) }
-  }))
+    return { ...g, name: memberNames[g.id] }
+  })
 }
 
 async function permissionView(
   env: AppBindings, guildId: string, key: PermissionKey, state: PermissionState, roles: GuildRole[] | null,
+  names?: Record<string, string>,
 ) {
   const def = permissionDef(key)
   return {
@@ -63,14 +70,17 @@ async function permissionView(
     implicit: def.implicit ?? null,
     impliedBy: (def.impliedBy ?? []).map(k => permissionDef(k).label),
     audience: state.audience,
-    grants: await describeGrants(env, guildId, state.grants, roles),
+    grants: await describeGrants(env, guildId, state.grants, roles, names),
   }
 }
 
 async function listPermissions(env: AppBindings, guildId: string): Promise<Response> {
   const [states, roles] = await Promise.all([getGuildPermissions(env.DB, guildId), listRoles(env, guildId)])
+  // One name lookup for every member granted anything, not one per grant.
+  const userIds = PERMISSION_KEYS.flatMap(k => states[k].grants.filter(g => g.type === 'user').map(g => g.id))
+  const names = await resolveNames(env, guildId, userIds)
   return json({
-    permissions: await Promise.all(PERMISSION_KEYS.map(k => permissionView(env, guildId, k, states[k], roles))),
+    permissions: await Promise.all(PERMISSION_KEYS.map(k => permissionView(env, guildId, k, states[k], roles, names))),
     discordPerms: Object.entries(DISCORD_PERM_LABELS).map(([id, label]) => ({ id, label })),
     rolesAvailable: roles !== null,
   })

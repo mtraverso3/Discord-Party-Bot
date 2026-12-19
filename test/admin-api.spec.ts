@@ -123,6 +123,20 @@ describe('GET /members/resolve', () => {
     const names = await resolve('inguild, inguild ,,leftguild')
     expect(Object.keys(names).sort()).toEqual(['inguild', 'leftguild'])
   })
+
+  it('names people the bot already knows without asking Discord', async () => {
+    await createParty(env.DB, {
+      id: 'NAMES1', guildId: 'g1', name: 'p', description: '', game: 'Other',
+      owner: { userId: 'host1', username: 'host1', displayName: 'Host One' }, maxSize: 5,
+    })
+    await addAdmin(env.DB, { guildId: 'g1', userId: 'admin1', displayName: 'Admin One', addedBy: null })
+    const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>
+    fetchMock.mockClear()
+
+    const names = await resolve('host1,admin1')
+    expect(names).toEqual({ host1: 'Host One', admin1: 'Admin One' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
 })
 
 describe("channels must belong to the admin's guild", () => {
