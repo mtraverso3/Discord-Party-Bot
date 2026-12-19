@@ -3,7 +3,7 @@
  * Each guild keeps its most recent MAX_ENTRIES rows; older rows are trimmed on
  * insert.
  *
- * Entries written before migration 0023 only have method + path; newer ones
+ * Entries written before migration 0024 only have method + path; newer ones
  * also say what happened (action, summary, target, details) with names
  * captured at the time, so they still read correctly once a party is gone.
  */
