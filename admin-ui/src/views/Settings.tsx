@@ -73,7 +73,7 @@ function SettingsForm({ initial }: { initial: GuildSettings }) {
       <Alert variant="info">
         <ShieldCheck />
         <AlertDescription className="text-foreground/80">
-          Who can bump, invite from the desktop client, claim and host parties is now under{' '}
+          Who can post, claim and bump parties, and invite from the desktop client, is set under{' '}
           <a className="font-medium text-foreground underline underline-offset-4" href="#/permissions">Permissions</a>.
         </AlertDescription>
       </Alert>

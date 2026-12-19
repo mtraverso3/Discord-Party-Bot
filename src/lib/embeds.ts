@@ -220,13 +220,13 @@ export function buildHelpEmbed(page: number) {
 
   if (page === 2) {
     return {
-      title: 'PartyBot — Owner Controls',
+      title: 'PartyBot — Host Controls',
       color: 0x5865f2,
       description: 'Once your party exists, these let you run it.',
       fields: [
         {
           name: 'Members',
-          value: '`/party adduser @user` — directly add\n`/party remove @user` — remove a member\n`/party promote @user` — transfer ownership',
+          value: '`/party adduser @user` — directly add\n`/party remove @user` — remove a member\n`/party promote @user` — make them the host',
         },
         {
           name: 'Queue',
@@ -242,14 +242,14 @@ export function buildHelpEmbed(page: number) {
         },
         {
           name: 'Unclaimed parties',
-          value: "Hosts can post a party with nobody in charge: `/party create unclaimed:True`. Anyone can join it right away. Whoever claims it with the **Claim** button or `/party claim` becomes its owner (anyone can, unless the server limits claiming to hosts). Unclaimed parties can't be closed, and auto-disband after 12h idle.",
+          value: "With the **Manage unclaimed parties** permission you can post a party with no host: `/party create unclaimed:True`. Anyone can join it right away. Whoever claims it with the **Claim** button or `/party claim` becomes its host (the server decides who can claim). Unclaimed parties can't be closed, and auto-disband after 12h idle.",
         },
         {
           name: 'Start from a template',
-          value: "Hosts (or everyone, if the server allows it) can post the server's default template with `/party host` (or another with `template:`). It goes up right away, run by you or unclaimed, as the template says.",
+          value: "With the **Post from templates** permission, `/party host` posts the server's default template (or another with `template:`). It goes up right away, hosted by you or unclaimed, as the template says.",
         },
       ],
-      footer: { text: 'Page 2 / 3 · Owner Controls' },
+      footer: { text: 'Page 2 / 3 · Host Controls' },
     }
   }
 

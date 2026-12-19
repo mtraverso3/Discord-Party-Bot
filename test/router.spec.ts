@@ -368,7 +368,7 @@ describe('edit modal', () => {
     const g = guild()
     await makeParty(g)
     await modalSubmit(g, OTHER, 'party_edit;RTR001', { name: 'Hijacked', capacity: '8' })
-    expect(lastReply()).toContain('Only the party owner')
+    expect(lastReply()).toContain("Only the party's host")
     await parties.joinParty(env.DB, g, 'RTR001', { userId: OTHER, username: OTHER, displayName: 'Other' })
     await modalSubmit(g, OWNER, 'party_edit;RTR001', { name: 'Router', capacity: '1' })
     expect((await parties.getParty(env.DB, g, 'RTR001'))!.maxSize).toBe(5)
@@ -410,7 +410,7 @@ describe('/party host', () => {
   it('is for hosts only', async () => {
     const g = guild()
     await template(g, {})
-    expect(await hostCommand(g, member(OTHER))).toContain('Use /party host')
+    expect(await hostCommand(g, member(OTHER))).toContain('Post from templates')
     expect(await parties.listParties(env.DB, g)).toHaveLength(0)
   })
 

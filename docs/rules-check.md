@@ -2,11 +2,11 @@
 
 Members prove they have read the rules before they can join a party: rules
 pages, a quiz, and an agreement, all taken privately in Discord and configured
-from **Rules & verification** in the [dashboard](admin-ui.md).
+from **Rules check** in the [dashboard](admin-ui.md).
 
 ## Turn it on
 
-1. Open the admin dashboard, pick your server, and go to **Rules & verification**.
+1. Open the admin dashboard, pick your server, and go to **Rules check**.
 2. Press **Switch the rules check on**. That makes it *available*; it does not
    gate anything on its own.
 3. Edit the rules pages, quiz and agreement if you want, then press
@@ -30,7 +30,7 @@ side by side:
   Leave the option off and the party keeps its current setting.
 
 If you want everything gated instead, tick **New parties require the check by
-default** under Rules & verification. Individual parties can still be changed
+default** under Rules check. Individual parties can still be changed
 afterwards.
 
 Gated parties show `🔒 Rules check required` in their embed footer, so a refused
@@ -62,13 +62,13 @@ rules and agrees.
 
 Joining, both Join buttons, party creation, `/party adduser`, admin and desktop
 adds, manual queue approval, auto-promotion from the queue, capacity increases,
-ownership transfer, and desktop lobby invites.
+making someone else host, and desktop lobby invites.
 
 Approval is this bot's own record of who passed. Nothing is granted or taken
 away in Discord.
 
 Members who lose approval are removed from parties and queues within about a
-minute. A party owner who loses it has their party closed rather than disbanded,
+minute. A party host who loses it has their party closed rather than disbanded,
 so the queue survives for a moderator to sort out.
 
 ## Admins are exempt
@@ -98,15 +98,15 @@ client, where there is no interaction to read permissions from.
 | --- | --- | --- |
 | `/party rules read` | Everyone | Privately shows the rules, one page at a time, with Previous and Next buttons. |
 | `/party rules quiz` | Everyone | Starts the check privately, on demand. No posted Start button needed. |
-| `/party rules post` | Manage Roles | Posts the Start rules check button in the configured channel. |
+| `/party rules post` | Moderators | Posts the Start rules check button in the configured channel. |
 | `/party rules status` | Everyone | Privately shows your approval status, checks passed, and revocations. |
-| `/party rules approve member reason` | Manage Roles | Approves a member without the quiz. Recorded as the moderator's decision; their checks-passed count is not increased. |
-| `/party rules history member` | Manage Roles | Shows a member's counters and their latest 10 history entries. |
-| `/party rules revoke member reason` | Manage Roles | Removes approval and requires a fresh quiz. Increases the lifetime revocation count when an active approval is revoked. |
-| `/party rules reset member reason` | Manage Roles | Removes approval and requires a fresh quiz without increasing the disciplinary count. |
+| `/party rules approve member reason` | Moderators | Approves a member without the quiz. Recorded as the moderator's decision; their checks-passed count is not increased. |
+| `/party rules history member` | Moderators | Shows a member's counters and their latest 10 history entries. |
+| `/party rules revoke member reason` | Moderators | Removes approval and requires a fresh quiz. Increases the lifetime revocation count when an active approval is revoked. |
+| `/party rules reset member reason` | Moderators | Removes approval and requires a fresh quiz without increasing the disciplinary count. |
 
 Discord does not enforce permissions on subcommands, so the bot checks its
-own **Moderate rules check** permission when the command runs. By default that
+own **Moderate the rules check** permission when the command runs. By default that
 is members with Manage Roles; Administrators and the server's dashboard admins
 always have it. Every reply is private to whoever ran it.
 
@@ -119,7 +119,7 @@ or to lift a revocation without making them sit the quiz again. It is recorded
 as that moderator's decision and does not increase their count of checks passed,
 so the history stays honest about who actually sat it.
 
-**Rules & verification** has a member lookup with lifetime counters and history,
+**Rules check** has a member lookup with lifetime counters and history,
 and a sortable list of everyone tracked.
 
 - **Revoke approval** takes away a live approval and counts against the member

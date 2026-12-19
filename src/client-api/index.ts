@@ -229,7 +229,7 @@ async function setPartyGame(req: Request, env: AppBindings): Promise<Response> {
   const current = await parties.getParty(env.DB, rec.guildId, partyId)
   if (!current) return json({ ok: false, error: 'Party not found.' }, 404)
   if (current.ownerId !== rec.userId) {
-    return json({ ok: false, error: 'Only the party owner can change the game.' }, 403)
+    return json({ ok: false, error: "Only the party's host can change the game." }, 403)
   }
   if (current.game === game) return json({ ok: true, game })
 
@@ -246,7 +246,7 @@ async function setPartyGame(req: Request, env: AppBindings): Promise<Response> {
     ignMap,
   }, rulesAccess(env))
   if (result.status === 'not_found') return json({ ok: false, error: 'Party not found.' }, 404)
-  if (result.status === 'unauthorized') return json({ ok: false, error: 'Only the party owner can change the game.' }, 403)
+  if (result.status === 'unauthorized') return json({ ok: false, error: "Only the party's host can change the game." }, 403)
   if (result.status === 'invalid') return json({ ok: false, error: result.message ?? 'Invalid input.' }, 400)
 
   await trySyncEmbed(env, result.data)
@@ -349,7 +349,7 @@ async function addPartyMember(req: Request, env: AppBindings): Promise<Response>
   if (!partyId) return json({ ok: false, error: 'You are not in a party.' }, 404)
   const party = await parties.getParty(env.DB, rec.guildId, partyId)
   if (!party) return json({ ok: false, error: 'Party not found.' }, 404)
-  if (party.ownerId !== rec.userId) return json({ ok: false, error: 'Only the party owner can add members.' }, 403)
+  if (party.ownerId !== rec.userId) return json({ ok: false, error: "Only the party's host can add members." }, 403)
 
   const existingPartyId = await parties.getUserPartyId(env.DB, rec.guildId, targetId)
   if (existingPartyId && existingPartyId !== partyId) {
@@ -370,7 +370,7 @@ async function addPartyMember(req: Request, env: AppBindings): Promise<Response>
   if (result.status === 'already_member') return json({ ok: false, error: 'Already a member.' }, 400)
   if (result.status === 'in_other_party') return json({ ok: false, error: 'That player is already in another party.' }, 400)
   if (result.status === 'full') return json({ ok: false, error: 'Party is full.' }, 400)
-  if (result.status === 'unauthorized') return json({ ok: false, error: 'Only the party owner can add members.' }, 403)
+  if (result.status === 'unauthorized') return json({ ok: false, error: "Only the party's host can add members." }, 403)
 
   await trySyncEmbed(env, result.data)
   return json({ ok: true })
@@ -413,7 +413,7 @@ async function approvePartyQueued(req: Request, env: AppBindings): Promise<Respo
 
   const result = await parties.approveQueued(env.DB, guildId, partyId, requesterId, targetId, rulesAccess(env))
   if (result.status === 'not_found')    return json({ ok: false, error: 'Party not found.' }, 404)
-  if (result.status === 'unauthorized') return json({ ok: false, error: 'Only the party owner can approve members.' }, 403)
+  if (result.status === 'unauthorized') return json({ ok: false, error: "Only the party's host can approve members." }, 403)
   if (result.status === 'not_queued')   return json({ ok: false, error: 'That player is no longer in the queue.' }, 400)
   if (result.status === 'full')         return json({ ok: false, error: 'Party is full.' }, 400)
 
@@ -429,7 +429,7 @@ async function denyPartyQueued(req: Request, env: AppBindings): Promise<Response
 
   const result = await parties.denyQueued(env.DB, guildId, partyId, requesterId, targetId)
   if (result.status === 'not_found')    return json({ ok: false, error: 'Party not found.' }, 404)
-  if (result.status === 'unauthorized') return json({ ok: false, error: 'Only the party owner can deny members.' }, 403)
+  if (result.status === 'unauthorized') return json({ ok: false, error: "Only the party's host can deny members." }, 403)
   if (result.status === 'not_queued')   return json({ ok: false, error: 'That player is no longer in the queue.' }, 400)
 
   await trySyncEmbed(env, result.data)

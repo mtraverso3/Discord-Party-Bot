@@ -79,8 +79,8 @@ function legacyAction(entry: AuditEntry, name: (id: string) => string): string {
   const [p0, p1, p2, p3] = parts
 
   if (p0 === 'clear') return 'Cleared all parties'
-  if (p0 === 'admins' && !p1) return 'Added a Discord admin'
-  if (p0 === 'admins' && p1) return 'Removed Discord admin ' + name(p1)
+  if (p0 === 'admins' && !p1) return 'Added a dashboard admin'
+  if (p0 === 'admins' && p1) return 'Removed dashboard admin ' + name(p1)
   if (p0 === 'settings') return 'Updated guild settings'
   if (p0 === 'templates' && !p1) return 'Created a party template'
   if (p0 === 'templates' && p1) {

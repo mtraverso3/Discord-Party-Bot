@@ -138,7 +138,7 @@ async function authorize(req: Request, env: AppBindings, url: URL, cfg: OidcConf
   // Enforce the allow-list again — a still-valid cookie shouldn't outlive removal
   // — scoped to the guild the session was minted for.
   if (!(await isAdmin(env.DB, session.gid, session.uid))) {
-    return page('Access removed', 'Your Discord account is no longer on this server’s admin allow-list.', 403)
+    return page('Access removed', 'Your Discord account is no longer a dashboard admin on this server.', 403)
   }
 
   const code = generateOidcCode()

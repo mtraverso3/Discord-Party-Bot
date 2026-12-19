@@ -450,11 +450,11 @@ function CreateForm({ settings, voiceChannels, textChannels, onCreated, onCancel
           checked={unclaimed}
           onCheckedChange={setUnclaimed}
           title="Post unclaimed"
-          description="No owner yet. People can join now, and someone claims it from Discord to run it."
+          description="No host yet. People can join now, and someone claims it from Discord to host it."
         />
-        {!unclaimed && <Field label="Owner"><UserPicker ref={ownerPicker} placeholder="Search by name, or paste an ID" /></Field>}
+        {!unclaimed && <Field label="Host"><UserPicker ref={ownerPicker} placeholder="Search by name, or paste an ID" /></Field>}
         <Field label="Name" className={unclaimed ? 'sm:col-span-2' : undefined}>
-          <Input value={name} placeholder={unclaimed ? 'Defaults to "Open <game> party"' : 'Defaults to "<owner>\'s party"'} maxLength={100} onChange={e => setName(e.target.value)} />
+          <Input value={name} placeholder={unclaimed ? 'Defaults to "Open <game> party"' : 'Defaults to "<host>\'s party"'} maxLength={100} onChange={e => setName(e.target.value)} />
         </Field>
         <Field label="Game"><GameSelect value={game} onChange={setGame} games={allowed} /></Field>
         <Field label="Player cap"><Input type="number" min={2} max={50} value={cap} onChange={e => setCap(Number(e.target.value))} /></Field>
@@ -540,8 +540,8 @@ function PartyDetail({ party: p, voiceChannels, onUpdate, onRemove }: {
           <CardTitle className="mt-1 text-xl tracking-tight">{p.name}</CardTitle>
           <CardDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
             {isUnclaimed(p)
-              ? <span>No owner yet. Promote a member, or claim it in Discord.</span>
-              : <span>Owned by <span className="font-medium text-foreground">{owner?.displayName ?? p.ownerName}</span></span>}
+              ? <span>No host yet. Make a member the host, or claim it in Discord.</span>
+              : <span>Hosted by <span className="font-medium text-foreground">{owner?.displayName ?? p.ownerName}</span></span>}
             <span aria-hidden>·</span>
             <CopyId id={p.id} />
           </CardDescription>
@@ -660,9 +660,9 @@ function PeopleSection({ p, avatars, onUpdate }: { p: Party; avatars: Avatars; o
                 p={p}
                 m={m}
                 avatarUrl={avatars[m.userId]}
-                onPromote={() => call(() => api<Party>(`/parties/${p.id}/members/${m.userId}/promote`, { method: 'POST' }), 'Promoted')}
+                onPromote={() => call(() => api<Party>(`/parties/${p.id}/members/${m.userId}/promote`, { method: 'POST' }), 'Host changed')}
                 onRemove={() => call(() => api<Party>(`/parties/${p.id}/members/${m.userId}`, { method: 'DELETE' }), 'Removed')}
-                confirmPromote={() => confirm(`Promote ${m.displayName} to owner of "${p.name}"?`, 'Promote')}
+                confirmPromote={() => confirm(`Make ${m.displayName} the host of "${p.name}"?`, 'Make host')}
               />
             ))}
           </div>
@@ -806,7 +806,7 @@ function MemberRow({ p, m, avatarUrl, onPromote, onRemove, confirmPromote }: {
         ign={m.ign}
         avatarUrl={avatarUrl}
         badges={<>
-          {isOwner && <Badge variant="warning" className="px-1.5"><Crown />Owner</Badge>}
+          {isOwner && <Badge variant="warning" className="px-1.5"><Crown />Host</Badge>}
           {m.away && (
             <Tooltip>
               <TooltipTrigger asChild><Moon className="size-3.5 text-muted-foreground" aria-label="Marked as away (BRB)" /></TooltipTrigger>
@@ -826,7 +826,7 @@ function MemberRow({ p, m, avatarUrl, onPromote, onRemove, confirmPromote }: {
           {!isOwner && (
             <>
               <DropdownMenuItem onSelect={async () => { if (await confirmPromote()) onPromote() }}>
-                <Crown />{isUnclaimed(p) ? 'Make owner' : 'Promote to owner'}
+                <Crown />Make host
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" onSelect={onRemove}>

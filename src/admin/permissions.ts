@@ -108,7 +108,7 @@ async function updatePermission(
 const REASON_TEXT = (r: Reason, roles: GuildRole[] | null): string => {
   switch (r.kind) {
     case 'administrator': return 'Discord Administrator'
-    case 'dashboard_admin': return 'PartyBot admin'
+    case 'dashboard_admin': return 'Dashboard admin'
     case 'everyone': return 'Everyone has it'
     case 'party_member': return 'Party members'
     case 'implied': return `Through ${permissionDef(r.by).label}`

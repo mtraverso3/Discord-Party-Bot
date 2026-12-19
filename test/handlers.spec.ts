@@ -106,6 +106,6 @@ describe('banlist modal', () => {
     await makeParty(g)
     const { c, sent } = context(g, OTHER, 'HND001', { banlist: 'Ahri' })
     await handleBanlistModal(c)
-    expect(sent.at(-1).content).toContain('Only the party owner')
+    expect(sent.at(-1).content).toContain("Only the party's host")
   })
 })

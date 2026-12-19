@@ -96,7 +96,7 @@ export async function handleAuth(req: Request, env: AppBindings, url: URL): Prom
   // Re-check the allow-list (for this guild) at click time so de-listing takes
   // effect immediately.
   if (!(await isAdmin(env.DB, link.guildId, link.userId))) {
-    return page('Access removed', 'Your Discord account is no longer on this server’s admin allow-list.', 403)
+    return page('Access removed', 'Your Discord account is no longer a dashboard admin on this server.', 403)
   }
 
   await touchAdminLogin(env.DB, link.guildId, link.userId)

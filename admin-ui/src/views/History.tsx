@@ -206,7 +206,7 @@ const EVENT_LABEL: Record<HistoryEventKind, string> = {
   promoted: 'was promoted from the queue',
   approved: 'was approved from the queue',
   denied: 'was denied from the queue',
-  owner_changed: 'became the owner',
+  owner_changed: 'became the host',
   claimed: 'claimed the party',
   closed: 'closed the party',
   opened: 'opened the party',

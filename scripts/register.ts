@@ -46,7 +46,7 @@ const commands = [
           },
           {
             type: 5, name: 'unclaimed', required: false,
-            description: 'Post it with no owner, for someone to claim later (hosts only)',
+            description: 'Post it with no host, for someone to claim later',
           },
         ],
       },
@@ -61,7 +61,7 @@ const commands = [
       {
         type: 1,
         name: 'claim',
-        description: 'Take over an unclaimed party and run it',
+        description: 'Become the host of an unclaimed party',
         options: [
           { type: 3, name: 'party', description: 'Unclaimed party (defaults to yours, or the only one)', required: false, autocomplete: true },
         ],
@@ -104,7 +104,7 @@ const commands = [
       {
         type: 1,
         name: 'edit',
-        description: 'Edit name, description, cap, game, and voice channel in one modal (owner only)',
+        description: 'Edit name, description, cap, game, and voice channel in one modal (host only)',
         options: [
           {
             type: 5, name: 'rules', required: false,
@@ -115,22 +115,22 @@ const commands = [
       {
         type: 1,
         name: 'banlist',
-        description: 'Set a banlist — members get assigned a ban in order (owner only)',
+        description: 'Set a banlist — members get assigned a ban in order (host only)',
       },
       {
         type: 1,
         name: 'close',
-        description: 'Close your party — new joiners go to queue (owner only)',
+        description: 'Close your party — new joiners go to queue (host only)',
       },
       {
         type: 1,
         name: 'open',
-        description: 'Re-open your closed party (owner only)',
+        description: 'Re-open your closed party (host only)',
       },
       {
         type: 1,
         name: 'adduser',
-        description: 'Directly add a user to your party (owner only)',
+        description: 'Directly add a user to your party (host only)',
         options: [
           { type: 6, name: 'user', description: 'User to add', required: true },
         ],
@@ -138,7 +138,7 @@ const commands = [
       {
         type: 1,
         name: 'approve',
-        description: 'Approve a queued player into the party (owner only)',
+        description: 'Approve a queued player into the party (host only)',
         options: [
           { type: 6, name: 'user', description: 'User to approve', required: true },
         ],
@@ -146,7 +146,7 @@ const commands = [
       {
         type: 1,
         name: 'deny',
-        description: 'Remove a player from the queue (owner only)',
+        description: 'Remove a player from the queue (host only)',
         options: [
           { type: 6, name: 'user', description: 'User to deny', required: true },
         ],
@@ -154,7 +154,7 @@ const commands = [
       {
         type: 1,
         name: 'remove',
-        description: 'Remove a member from your party (owner only)',
+        description: 'Remove a member from your party (host only)',
         options: [
           { type: 6, name: 'user', description: 'User to remove from party', required: true },
         ],
@@ -162,20 +162,20 @@ const commands = [
       {
         type: 1,
         name: 'promote',
-        description: 'Transfer ownership of your party to another member (owner only)',
+        description: 'Make another member the host of your party (host only)',
         options: [
-          { type: 6, name: 'user', description: 'New owner', required: true },
+          { type: 6, name: 'user', description: 'New host', required: true },
         ],
       },
       {
         type: 1,
         name: 'disband',
-        description: 'Disband your party (owner only)',
+        description: 'Disband your party (host only)',
       },
       {
         type: 1,
         name: 'bump',
-        description: 'Repost the party embed to the bottom of this channel (owner only)',
+        description: "Repost your party's embed to the bottom of this channel",
       },
       // A subcommand *group* (type 2), not seven more subcommands: Discord
       // caps a command at 25 options and /party was over. A group costs one
@@ -207,12 +207,12 @@ const commands = [
           {
             type: 1,
             name: 'post',
-            description: 'Post the Start rules check button in the configured channel (Manage Roles)',
+            description: 'Post the Start rules check button in the configured channel (moderators)',
           },
           {
             type: 1,
             name: 'approve',
-            description: 'Approve a member without the quiz, vouching for them (Manage Roles)',
+            description: 'Approve a member without the quiz, vouching for them (moderators)',
             options: [
               { type: 6, name: 'member', description: 'The member to approve', required: true },
               { type: 3, name: 'reason', description: 'Recorded against them; shown in their history', required: true },
@@ -221,7 +221,7 @@ const commands = [
           {
             type: 1,
             name: 'history',
-            description: "Show a member's counters and their latest history entries (Manage Roles)",
+            description: "Show a member's counters and their latest history entries (moderators)",
             options: [
               { type: 6, name: 'member', description: 'The member to look up', required: true },
             ],
@@ -229,7 +229,7 @@ const commands = [
           {
             type: 1,
             name: 'revoke',
-            description: 'Remove approval and require a fresh check, counting a revocation (Manage Roles)',
+            description: 'Remove approval and require a fresh check, counting a revocation (moderators)',
             options: [
               { type: 6, name: 'member', description: 'The member to revoke', required: true },
               { type: 3, name: 'reason', description: 'Recorded against them; shown in their history', required: true },
@@ -238,7 +238,7 @@ const commands = [
           {
             type: 1,
             name: 'reset',
-            description: 'Require a fresh check without adding a disciplinary count (Manage Roles)',
+            description: 'Require a fresh check without adding a disciplinary count (moderators)',
             options: [
               { type: 6, name: 'member', description: 'The member to reset', required: true },
               { type: 3, name: 'reason', description: 'Recorded against them; shown in their history', required: true },
@@ -256,13 +256,13 @@ const commands = [
         name: 'clear',
         // NOTE: Discord ignores default_member_permissions on subcommands —
         // admin gating happens at runtime via isGuildAdmin().
-        description: 'Clear all active parties in this server (admin only)',
+        description: 'Disband every active party in this server',
       },
       {
         type: 1,
         name: 'admin',
         // Allow-list gated at runtime via the admin_users table (isAdmin()).
-        description: 'Get a private link to sign in to the PartyBot admin panel (allow-listed users only)',
+        description: 'Get a private link to sign in to the dashboard (dashboard admins only)',
       },
     ],
   },

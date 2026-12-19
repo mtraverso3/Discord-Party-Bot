@@ -88,7 +88,7 @@ export function Templates() {
               <CardHeader>
                 <CardTitle className="truncate">{t.label}</CardTitle>
                 <CardDescription className="truncate">
-                  {t.name ? t.name : <span className="italic">Title defaults to the owner's name</span>}
+                  {t.name ? t.name : <span className="italic">Title defaults to the host's name</span>}
                 </CardDescription>
                 <CardAction>
                   <DropdownMenu>
@@ -234,7 +234,7 @@ function TemplateForm({ t, settings, voiceChannels, textChannels, onSaved, onCan
           checked={rules}
           onCheckedChange={setRules}
           title="Require the rules check"
-          description="Parties made from this template only admit members who have passed. Needs the check switched on for the server, under Rules & verification."
+          description="Parties made from this template only admit members who have passed. Needs the check switched on for the server, under Rules check."
         />
         <div className="grid gap-4 sm:col-span-2">
           <p className="text-sm font-medium">Starting it from Discord with /party host</p>
@@ -248,7 +248,7 @@ function TemplateForm({ t, settings, voiceChannels, textChannels, onSaved, onCan
             checked={unclaimed}
             onCheckedChange={setUnclaimed}
             title="Start unclaimed"
-            description="The party goes up with no owner and one of the players claims it. Otherwise whoever runs /party host owns it."
+            description="The party goes up with no host and one of the players claims it. Otherwise whoever runs /party host is its host."
           />
           <Field label="Post in" hint="Leave empty to post where the command is run.">
             <ChannelSelect channels={textChannels} value={channel} onChange={setChannel} allowNone />
@@ -312,9 +312,9 @@ function ApplyForm({ t, voiceChannels, textChannels, onDone }: {
           checked={unclaimed}
           onCheckedChange={setUnclaimed}
           title="Post unclaimed"
-          description="No owner yet. People can join now, and someone claims it from Discord to run it."
+          description="No host yet. People can join now, and someone claims it from Discord to host it."
         />
-        {!unclaimed && <Field label="Assign to"><UserPicker ref={ownerPicker} placeholder="Search by name, or paste an ID" /></Field>}
+        {!unclaimed && <Field label="Host"><UserPicker ref={ownerPicker} placeholder="Search by name, or paste an ID" /></Field>}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Post embed in">
             <ChannelSelect channels={textChannels} value={channel || textChannels[0]?.id || ''} onChange={setChannel} />

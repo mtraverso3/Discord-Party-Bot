@@ -70,7 +70,7 @@ describe('GET /permissions', () => {
     expect(body.permissions.map((p: any) => p.key)).toContain('rules.moderate')
 
     const bump = body.permissions.find((p: any) => p.key === 'party.bump')
-    expect(bump).toMatchObject({ label: 'Bump parties', implicit: 'Party owner', audience: 'granted' })
+    expect(bump).toMatchObject({ label: 'Bump parties', implicit: "The party's host", audience: 'granted' })
     expect(bump.grants).toEqual([
       { type: 'role', id: MODS_ROLE, name: 'Mods', color: 0x3498db },
       { type: 'user', id: MOD, name: 'Moddy' },
@@ -78,7 +78,7 @@ describe('GET /permissions', () => {
     const host = body.permissions.find((p: any) => p.key === 'party.host')
     expect(host.grants).toEqual([{ type: 'discord_perm', id: 'MANAGE_GUILD', name: 'Manage Server' }])
     const claim = body.permissions.find((p: any) => p.key === 'party.claim')
-    expect(claim.impliedBy).toEqual(['Host parties'])
+    expect(claim.impliedBy).toEqual(['Manage unclaimed parties'])
   })
 
   it('marks a role that was deleted from the server', async () => {
@@ -157,7 +157,7 @@ describe('GET /permissions/check', () => {
     const plain = await (await call(g, 'GET', `/permissions/check?user=${PLAIN}`)).json<any>()
     expect(plain.results.find((r: any) => r.key === 'party.host')).toMatchObject({ allowed: true, reason: 'Manage Server permission' })
     expect(plain.results.find((r: any) => r.key === 'party.claim')).toMatchObject({ allowed: true })
-    expect(plain.results.find((r: any) => r.key === 'party.host_command')).toMatchObject({ allowed: true, reason: 'Through Host parties' })
+    expect(plain.results.find((r: any) => r.key === 'party.host_command')).toMatchObject({ allowed: true, reason: 'Through Manage unclaimed parties' })
 
     const owner = await (await call(g, 'GET', `/permissions/check?user=${OWNER}`)).json<any>()
     expect(owner.results.every((r: any) => r.allowed && r.reason === 'Discord Administrator')).toBe(true)

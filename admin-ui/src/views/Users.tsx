@@ -172,7 +172,7 @@ function Overview({ u, avatar, history, gamesCount }: {
         <PartyState u={u} />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <MiniStat label="Parties joined" value={joined} />
-          <MiniStat label="Parties owned" value={owned} />
+          <MiniStat label="Parties hosted" value={owned} />
           <MiniStat label="Games played" value={gamesCount} />
           <MiniStat label="First seen" value={firstSeen != null ? ago(firstSeen) : '—'} title={firstSeen != null ? fmtAbs(firstSeen) : undefined} />
         </div>
@@ -414,7 +414,7 @@ function HistoryRow({ s }: { s: UserHistorySession }) {
         </div>
       </div>
       <div className="flex items-center gap-2">
-        {s.wasOwner ? <Badge variant="warning"><Crown />Owner</Badge> : <Badge variant="secondary"><Swords />Member</Badge>}
+        {s.wasOwner ? <Badge variant="warning"><Crown />Host</Badge> : <Badge variant="secondary"><Swords />Member</Badge>}
         {s.gameCount > 0 && <Badge variant="primary"><Gamepad2 />{s.gameCount}</Badge>}
         <span className="inline-flex w-28 items-center justify-end gap-1 text-xs whitespace-nowrap text-muted-foreground" title={fmtAbs(s.firstSeenAt)}>
           <Clock className="size-3.5" />{ago(s.firstSeenAt)}
