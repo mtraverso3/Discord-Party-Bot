@@ -1,5 +1,5 @@
 import {
-  Check, ChevronsUpDown, FileStack, Gamepad2, History as HistoryIcon, LayoutDashboard, LogOut, Monitor, Moon,
+  Check, ChevronsUpDown, FileStack, History as HistoryIcon, LayoutDashboard, LogOut, Monitor, Moon,
   ScrollText, Server, Settings as SettingsIcon, ShieldCheck, ShieldUser, Sun, Swords, UserSearch,
 } from 'lucide-react'
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
@@ -32,7 +32,6 @@ import { History } from './views/History'
 import { Audit } from './views/Audit'
 import { Permissions } from './views/Permissions'
 import { Settings } from './views/Settings'
-import { Games } from './views/Games'
 import { Rules } from './views/Rules'
 
 type Theme = 'light' | 'dark'
@@ -64,7 +63,6 @@ const NAV: { label: string; tabs: Tab[] }[] = [
   {
     label: 'Configuration',
     tabs: [
-      { id: 'games', label: 'Games', icon: <Gamepad2 />, desc: 'The games members can pick for a party — built-ins plus your own, each switchable on or off.' },
       { id: 'permissions', label: 'Permissions', icon: <ShieldUser />, desc: 'Who can do what on this server. Grant each permission to Discord roles, to members, or to everyone; changes apply at once.' },
       { id: 'settings', label: 'Settings', icon: <SettingsIcon />, desc: 'Guild-wide limits enforced by the bot.' },
       { id: 'audit', label: 'Audit log', icon: <ScrollText />, desc: 'Admin actions taken in the dashboard and in Discord, with what changed.' },
@@ -80,7 +78,7 @@ function currentRoute(): { tab: string; sub: string | null } {
   if (h.startsWith('#/')) h = h.slice(2)
   else if (h.startsWith('#')) h = h.slice(1)
   const [first = '', sub] = h.split('/')
-  const seg = first === 'admins' ? 'permissions' : first   // the Admins page moved into Permissions
+  const seg = first === 'admins' ? 'permissions' : first === 'games' ? 'settings' : first   // Admins moved into Permissions, Games into Settings
   return TABS.some(t => t.id === seg) ? { tab: seg, sub: sub ? decodeURIComponent(sub) : null } : { tab: 'dashboard', sub: null }
 }
 
@@ -412,7 +410,6 @@ function TabView({ tab, superAdmin }: { tab: string; superAdmin: boolean }) {
       case 'users': return <Users />
       case 'audit': return <Audit />
       case 'permissions': return <Permissions superAdmin={superAdmin} />
-      case 'games': return <Games />
       case 'settings': return <Settings />
       case 'rules': return <Rules />
       default: return <Dashboard />

@@ -1,5 +1,5 @@
 import {
-  ArrowLeft, ChevronRight, Clock, NotebookPen, Pencil, Search, Swords, Trash2, TriangleAlert, UserSearch, UserX,
+  ArrowLeft, ChevronRight, Clock, NotebookPen, Pencil, Plus, Search, Swords, Trash2, TriangleAlert, UserSearch, UserX,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
@@ -12,7 +12,7 @@ import { useConfirm } from '../components/Confirm'
 import { Avatar } from '../components/Avatar'
 import { GameList } from '../components/GameList'
 import { UserPicker, type UserPickerHandle } from '../components/UserPicker'
-import { CopyId, CountPill, EmptyState, ErrorNote, MiniStat, PageSkeleton, SectionSkeleton, StatusDot } from '../components/common'
+import { CopyId, CountPill, EmptyState, ErrorNote, GameSelect, MiniStat, PageSkeleton, SectionSkeleton, StatusDot } from '../components/common'
 import { Alert, AlertDescription } from '../components/ui/alert'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
@@ -229,43 +229,62 @@ function PartyState({ u }: { u: UserLookup }) {
 
 function IgnCard({ u }: { u: UserLookup }) {
   const guildData = useGuildData()
+  const toast = useToast()
   const { data: settings } = useLoad(() => guildData.getSettings())
+  const [igns, setIgns] = useState<Record<string, string>>(() => ({ ...u.profile.igns }))
+  const [editing, setEditing] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const set = Object.entries(igns).filter(([, v]) => v)
+  const unset = allGames(settings).filter(g => !igns[g])
+
+  const save = async (game: string, ign: string) => {
+    try {
+      await api('/users/' + u.userId + '/profile', { method: 'PATCH', body: JSON.stringify({ game, ign }) })
+      setIgns(m => ({ ...m, [game]: ign.trim() }))
+      setEditing(null); setAdding(false)
+    } catch (err) { toast((err as Error).message, 'err') }
+  }
+
   return (
-    <Card className="gap-4">
+    <Card className="gap-3">
       <CardHeader>
         <CardTitle className="text-sm">In-game names</CardTitle>
-        <CardDescription>Auto-filled when they create or join a party.</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-2">
-        {allGames(settings).map(g => <IgnRow key={g} game={g} userId={u.userId} initial={u.profile.igns[g] || ''} />)}
+      <CardContent className="space-y-1">
+        {set.length === 0 && !adding && <p className="text-sm text-muted-foreground">None set.</p>}
+        {set.map(([game, ign]) => editing === game ? (
+          <IgnForm key={game} games={[game]} initialGame={game} initial={ign} onSave={save} onCancel={() => setEditing(null)} />
+        ) : (
+          <div key={game} className="group -mx-2 flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-accent/40">
+            <span className="w-32 shrink-0 truncate text-xs text-muted-foreground">{game}</span>
+            <span className="min-w-0 flex-1 truncate text-sm">{ign}</span>
+            <Button variant="ghost" size="icon-sm" className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100" aria-label={`Edit ${game} name`} onClick={() => setEditing(game)}><Pencil /></Button>
+          </div>
+        ))}
+        {adding
+          ? <IgnForm games={unset} initialGame={unset[0] ?? ''} initial="" onSave={save} onCancel={() => setAdding(false)} />
+          : unset.length > 0 && <Button variant="ghost" size="sm" className="-ml-2 text-muted-foreground" onClick={() => setAdding(true)}><Plus />Add a name</Button>}
       </CardContent>
     </Card>
   )
 }
 
-function IgnRow({ game, userId, initial }: { game: string; userId: string; initial: string }) {
-  const toast = useToast()
+function IgnForm({ games, initialGame, initial, onSave, onCancel }: {
+  games: string[]; initialGame: string; initial: string
+  onSave: (game: string, ign: string) => void; onCancel: () => void
+}) {
+  const [game, setGame] = useState(initialGame)
   const [value, setValue] = useState(initial)
-  const [saved, setSaved] = useState(initial)
-  const dirty = value !== saved
   return (
-    <form
-      className="grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-center gap-2"
-      onSubmit={async e => {
-        e.preventDefault()
-        try {
-          await api('/users/' + userId + '/profile', {
-            method: 'PATCH',
-            body: JSON.stringify({ game, ign: value }),
-          })
-          setSaved(value)
-          toast(value.trim() ? 'IGN saved' : 'IGN cleared')
-        } catch (err) { toast((err as Error).message, 'err') }
-      }}
-    >
-      <span className="truncate text-xs font-medium text-muted-foreground" title={game}>{game}</span>
-      <Input className="h-8" value={value} placeholder="Not set" maxLength={100} onChange={e => setValue(e.target.value)} />
-      <Button type="submit" variant={dirty ? 'default' : 'ghost'} size="sm" disabled={!dirty}>Save</Button>
+    <form className="space-y-2 rounded-md border p-2" onSubmit={e => { e.preventDefault(); onSave(game, value) }}>
+      {games.length > 1 && <GameSelect value={game} onChange={setGame} games={games} />}
+      {games.length === 1 && <div className="text-xs text-muted-foreground">{game}</div>}
+      <Input className="h-8" autoFocus value={value} placeholder="Name#TAG" maxLength={100} onChange={e => setValue(e.target.value)} />
+      <div className="flex justify-end gap-1">
+        {initial && <Button type="button" variant="ghost" size="sm" className="mr-auto text-destructive" onClick={() => onSave(game, '')}>Remove</Button>}
+        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
+        <Button type="submit" size="sm" disabled={!value.trim()}>Save</Button>
+      </div>
     </form>
   )
 }

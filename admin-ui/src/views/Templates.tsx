@@ -238,8 +238,8 @@ function TemplateForm({ t, settings, voiceChannels, textChannels, onSaved, onCan
           title="Require the rules check"
           description="Only members who have passed can join. The rules check must be on for the server."
         />
-        <div className="grid gap-4 sm:col-span-2">
-          <p className="text-sm font-medium">/party host</p>
+        <div className="grid gap-4 border-t pt-5 sm:col-span-2">
+          <p className="text-sm font-semibold">Posting with /party host</p>
           <CheckboxCard
             checked={isDefault}
             onCheckedChange={setIsDefault}
@@ -257,8 +257,8 @@ function TemplateForm({ t, settings, voiceChannels, textChannels, onSaved, onCan
           </Field>
         </div>
       </div>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
+      <DialogFooter className="sticky -bottom-6 -mx-6 -mb-6 border-t bg-background px-6 py-4">
+        <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
         <Button type="submit" busy={busy}>
           {busy ? (t ? 'Saving…' : 'Creating…') : (t ? 'Save template' : 'Create template')}
         </Button>

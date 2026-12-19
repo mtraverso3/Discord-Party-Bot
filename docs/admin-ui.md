@@ -15,8 +15,8 @@ assets alike.
 - **Dashboard**: party, member and queue stats, a per-game breakdown, and
   upcoming auto-disbands.
 - **Parties**: everything the host commands can do (edit, close/open, members,
-  queue, banlist, disband) plus search and sort, auto-refresh, queue reordering,
-  embed bumping, and creating a party on a member's behalf or unclaimed (no
+  queue, banlist, disband) plus search and sort, a list that refreshes itself every 10 seconds, queue reordering,
+  embed bumping, a voice check on each member row, and creating a party on a member's behalf or unclaimed (no
   host yet; promote a member to make them host).
 - **Templates**: reusable party blueprints (title, description, game, cap, voice
   channel, banlist) that spin up a party for any member in one form. `{host}`
@@ -25,7 +25,7 @@ assets alike.
   is the default, whether it starts unclaimed, and which channel it posts in.
 - **History**: every past and present party, with a timeline of who came and
   went and the League games played (champions, teams, win/loss).
-- **Profiles**: a member profile deep-linked by ID, with per-game IGNs, admin
+- **Profiles**: a member profile deep-linked by ID, with the IGNs they have set (add, edit or clear one per game), admin
   notes, party history, League games, live stats, and a jump to their current
   party.
 - **Rules check**: the [rules check](rules-check.md), covering the
@@ -41,10 +41,6 @@ assets alike.
   member, the live party (or its history once it's gone) and the settings
   page; click an entry to see what changed. Filter by where the action was
   taken (dashboard or Discord) and by type.
-- **Games**: the server's game list. A few games are built in (League regions
-  first, since the desktop client and match tracking are League-only); add
-  your own custom games and switch any game on or off. Changes save
-  immediately. Discord's select menus cap the enabled list at 25.
 - **Permissions**: who can do what on the server. The **Full access** card
   lists the dashboard admins, who sign in via `/party admin` (only super
   admins can change it); they and members with Discord's Administrator
@@ -55,8 +51,12 @@ assets alike.
   permissions such as Manage Server. Changes save as you make them, with an
   undo. **Check a member** shows what one person can do and why. Old links to
   the Admins page open this one.
-- **Settings**: the per-guild limits the bot enforces: max concurrent parties
-  and the default player cap.
+- **Settings**: the per-guild limits the bot enforces (max concurrent parties
+  and the default player cap), and the server's game list. A few games are
+  built in (League regions first, since the desktop client and match tracking
+  are League-only); add your own custom games and switch any game on or off.
+  Game changes save immediately. Discord's select menus cap the enabled list
+  at 25. Old links to the Games page open this one.
 
 ## Setup
 
