@@ -33,7 +33,7 @@ If you want everything gated instead, tick **New parties require the check by
 default** under Rules check. Individual parties can still be changed
 afterwards.
 
-Gated parties show `Rules check required` in their embed footer, so a refused
+Gated parties show `🔒 Rules check required` in their embed footer, so a refused
 Join is not a mystery. Turning the check on for a party that already has
 unapproved members does not kick them on the spot. The sweep reconciles the
 roster within the minute.

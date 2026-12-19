@@ -36,15 +36,15 @@ export function listNumber(index: number, count: number): string {
 
 export function buildPartyEmbed(party: PartyData, rulesEnforced = party.rulesRequired) {
   const isFull = party.members.length >= party.maxSize
-  const statusLabel = party.isClosed ? 'CLOSED' : unclaimed(party) ? 'UNCLAIMED' : isFull ? 'FULL' : 'OPEN'
+  const statusLabel = party.isClosed ? '🔒 CLOSED' : unclaimed(party) ? 'UNCLAIMED' : isFull ? '🟡 FULL' : '🟢 OPEN'
 
   const memberLines = party.members.map((m, i) => {
     const ign = m.ign ? ` *(${m.ign})*` : ''
-    const host = m.userId === party.ownerId ? ' · host' : ''
-    const away = m.away ? ' · away' : ''
+    const host = m.userId === party.ownerId ? ' 👑' : ''
+    const away = m.away ? ' 💤' : ''
     const assigned = party.banlist?.assignments[m.userId]
-    const ban = assigned ? ` · ban **${assigned}**` : ''
-    return `${listNumber(i, party.members.length)} <@${m.userId}>${ign}${host}${away}${ban}`
+    const ban = assigned ? ` · 🚫 **${assigned}**` : ''
+    return `${listNumber(i, party.members.length)} <@${m.userId}>${host}${away}${ign}${ban}`
   })
   const queueLines = party.queue.map((q, i) => {
     const ign = q.ign ? ` *(${q.ign})*` : ''
@@ -53,7 +53,7 @@ export function buildPartyEmbed(party: PartyData, rulesEnforced = party.rulesReq
 
   const awayCount = party.members.filter(m => m.away).length
   const membersName = `Members — ${party.members.length}/${party.maxSize}`
-    + (awayCount > 0 ? ` · ${awayCount} away` : '')
+    + (awayCount > 0 ? ` · 💤 ${awayCount} away` : '')
   const queueName = `Queue — ${party.queue.length} waiting`
   const voice = party.voiceChannelId
     ? { name: 'Voice Channel', value: `<#${party.voiceChannelId}>`, inline: true }
@@ -76,7 +76,7 @@ export function buildPartyEmbed(party: PartyData, rulesEnforced = party.rulesReq
     fields: hostField,
     footer: {
       text: `${party.game} · ${statusLabel}`
-        + (rulesEnforced ? ' · Rules check required' : '')
+        + (rulesEnforced ? ' · 🔒 Rules check required' : '')
         + ` · ${partyIdFooter(party)}`,
     },
     timestamp: new Date(party.createdAt).toISOString(),
@@ -175,8 +175,8 @@ export function buildPartyComponents(party: PartyData) {
     : { type: 2, style: 3, label: 'Join', custom_id: `party_join;${party.id}` }
 
   const leaveButton = { type: 2, style: 4, label: 'Leave', custom_id: `party_leave;${party.id}` }
-  // Members toggle an away marker next to their name.
-  const awayButton = { type: 2, style: 2, label: 'Away', custom_id: `party_away;${party.id}` }
+  // Members toggle a 💤 marker next to their name.
+  const awayButton = { type: 2, style: 2, label: '💤 Away', custom_id: `party_away;${party.id}` }
   const buttons: object[] = [joinButton, leaveButton, awayButton]
   // Only while nobody owns it; the embed loses the button once it's claimed.
   if (unclaimed(party)) buttons.push({ type: 2, style: 1, label: 'Claim', custom_id: `party_claim;${party.id}` })
@@ -207,11 +207,11 @@ export function buildHelpEmbed(page: number) {
         },
         {
           name: '3. Join a party',
-          value: 'Press **Join** on a party message, or find one with `/party list` and run `/party join`.\n\n`/party leave` leaves it. **Away** marks you as away; press it again when you\'re back.',
+          value: 'Press **Join** on a party message, or find one with `/party list` and run `/party join`.\n\n`/party leave` leaves it. **💤 Away** marks you as away; press it again when you\'re back.',
         },
         {
           name: '4. Rules check (some servers)',
-          value: 'Parties showing **Rules check required** need you to pass the server\'s rules check first.\n`/party rules read`: read the rules\n`/party rules quiz`: take the check\n`/party rules status`: your status',
+          value: 'Parties marked 🔒 need you to pass the server\'s rules check first.\n`/party rules read`: read the rules\n`/party rules quiz`: take the check\n`/party rules status`: your status',
         },
       ],
       footer: { text: 'Page 1 / 3 · Getting Started' },
