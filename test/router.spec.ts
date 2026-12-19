@@ -409,8 +409,16 @@ describe('/party host', () => {
   it('is for hosts only', async () => {
     const g = guild()
     await template(g, {})
-    expect(await hostCommand(g, member(OTHER))).toContain('Only hosts')
+    expect(await hostCommand(g, member(OTHER))).toContain('only hosts can use')
     expect(await parties.listParties(env.DB, g)).toHaveLength(0)
+  })
+
+  it('lets anyone use it when the server allows it', async () => {
+    const g = guild()
+    await template(g, { hostMode: 'unclaimed' })
+    await saveGuildSettings(env.DB, g, { ...SETTINGS_DEFAULTS, hostPolicy: 'anyone' })
+    expect(await hostCommand(g, member(OTHER))).toContain('Posted')
+    expect(await parties.listParties(env.DB, g)).toHaveLength(1)
   })
 
   it('says how to add templates when there are none', async () => {

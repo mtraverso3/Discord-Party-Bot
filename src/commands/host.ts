@@ -10,9 +10,10 @@ import type { AppEnv } from '../types'
 import { extractMemberInfo, isPartyHost } from '../lib/party'
 import { spawnParty } from '../lib/spawn'
 import * as parties from '../store/parties'
+import { getGuildSettings } from '../store/settings'
 import { findTemplate, getTemplates, pickHostTemplate } from '../store/templates'
 
-const HOSTS_ONLY = 'Only hosts can use `/party host`: dashboard admins and members with **Manage Server**.'
+const HOSTS_ONLY = 'On this server only hosts can use `/party host`: server admins and PartyBot admins.'
 const NO_TEMPLATES = 'This server has no party templates yet. An admin adds them in the dashboard, under **Templates**.'
 
 /** `/party host [template]`, inside the deferred reply. */
@@ -20,11 +21,14 @@ export async function hostParty(c: CommandContext<AppEnv>, guildId: string, temp
   const reply = (content: string) => c.followup({ content, flags: 64 })
   const { userId, username, displayName } = extractMemberInfo(c.interaction)
 
-  const [host, templates] = await Promise.all([
-    isPartyHost(c.env, c.interaction, guildId, userId),
+  const [settings, templates] = await Promise.all([
+    getGuildSettings(c.env.DB, guildId),
     getTemplates(c.env.DB, guildId),
   ])
-  if (!host) return reply(HOSTS_ONLY)
+  // The dashboard's "Who can use /party host" setting; hosts by default.
+  if (settings.hostPolicy !== 'anyone' && !(await isPartyHost(c.env, c.interaction, guildId, userId))) {
+    return reply(HOSTS_ONLY)
+  }
   if (templates.length === 0) return reply(NO_TEMPLATES)
 
   const query = (templateQuery ?? '').trim()

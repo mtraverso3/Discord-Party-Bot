@@ -53,7 +53,7 @@ const commands = [
       {
         type: 1,
         name: 'host',
-        description: 'Post a party from this server\'s default template (hosts only)',
+        description: 'Post a party from this server\'s default template',
         options: [
           { type: 3, name: 'template', description: 'Use another template instead of the default', required: false, autocomplete: true },
         ],

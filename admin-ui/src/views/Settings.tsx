@@ -1,4 +1,4 @@
-import { Hand, Megaphone, MonitorSmartphone, X } from 'lucide-react'
+import { Hand, Megaphone, MonitorSmartphone, Play, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api } from '../api'
 import { useToast } from '../components/Toast'
@@ -11,12 +11,17 @@ import { Input } from '../components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { useGuildData } from '../lib/guildData'
 import { useLoad } from '../lib/useLoad'
-import type { ClaimPolicy, GuildSettings } from '../types'
+import type { ClaimPolicy, GuildSettings, HostPolicy } from '../types'
 
 const CLAIM_POLICY_LABEL: Record<ClaimPolicy, string> = {
   anyone: 'Anyone',
   members: 'Hosts, or anyone already in the party',
   hosts: 'Hosts only',
+}
+
+const HOST_POLICY_LABEL: Record<HostPolicy, string> = {
+  hosts: 'Hosts only (server admins and PartyBot admins)',
+  anyone: 'Everyone',
 }
 
 export function Settings() {
@@ -36,6 +41,7 @@ function SettingsForm({ initial }: { initial: GuildSettings }) {
   const [inviters, setInviters] = useState<string[]>(initial.clientInviters || [])
   const [bumpers, setBumpers] = useState<string[]>(initial.partyBumpers || [])
   const [claimPolicy, setClaimPolicy] = useState<ClaimPolicy>(initial.claimPolicy || 'anyone')
+  const [hostPolicy, setHostPolicy] = useState<HostPolicy>(initial.hostPolicy || 'hosts')
   const [saved, setSaved] = useState(initial)
   // User-ID allowlists share one name cache; fall back to the raw ID.
   const [memberNames, setMemberNames] = useState<Record<string, string>>({})
@@ -57,7 +63,8 @@ function SettingsForm({ initial }: { initial: GuildSettings }) {
     Number(defaultCap) !== saved.defaultCap ||
     inviters.join() !== (saved.clientInviters || []).join() ||
     bumpers.join() !== (saved.partyBumpers || []).join() ||
-    claimPolicy !== (saved.claimPolicy || 'anyone')
+    claimPolicy !== (saved.claimPolicy || 'anyone') ||
+    hostPolicy !== (saved.hostPolicy || 'hosts')
 
   const chipList = (ids: string[], emptyText: string, onRemove: (id: string) => void) => (
     ids.length === 0
@@ -91,6 +98,7 @@ function SettingsForm({ initial }: { initial: GuildSettings }) {
           clientInviters: inviters,
           partyBumpers: bumpers,
           claimPolicy,
+          hostPolicy,
         }),
       })
       guildData.setSettings(s)
@@ -165,6 +173,23 @@ function SettingsForm({ initial }: { initial: GuildSettings }) {
             <SelectContent>
               {(Object.keys(CLAIM_POLICY_LABEL) as ClaimPolicy[]).map(k => (
                 <SelectItem key={k} value={k}>{CLAIM_POLICY_LABEL[k]}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      </AllowList>
+
+      <AllowList
+        icon={<Play />}
+        title="/party host"
+        description="Posts the default template's party in one step. Server admins are members with Manage Server or Administrator; PartyBot admins are the dashboard admins for this server."
+      >
+        <Field label="Who can use it">
+          <Select value={hostPolicy} onValueChange={v => setHostPolicy(v as HostPolicy)}>
+            <SelectTrigger className="w-full sm:w-80"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {(Object.keys(HOST_POLICY_LABEL) as HostPolicy[]).map(k => (
+                <SelectItem key={k} value={k}>{HOST_POLICY_LABEL[k]}</SelectItem>
               ))}
             </SelectContent>
           </Select>

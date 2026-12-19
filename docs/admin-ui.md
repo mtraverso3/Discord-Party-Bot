@@ -38,8 +38,9 @@ assets alike.
   your own custom games and switch any game on or off. Changes save
   immediately. Discord's select menus cap the enabled list at 25.
 - **Settings**: the per-guild limits the bot enforces, such as max concurrent
-  parties, default player cap and desktop client inviters, and who may claim
-  an [unclaimed party](commands.md#unclaimed-parties).
+  parties, default player cap and desktop client inviters, who may claim
+  an [unclaimed party](commands.md#unclaimed-parties), and who may use
+  [`/party host`](commands.md#starting-from-a-template).
 
 ## Setup
 
