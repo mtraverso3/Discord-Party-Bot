@@ -336,7 +336,7 @@ describe('edit modal', () => {
   it('opens prefilled, with the party ID in the custom_id', async () => {
     const g = guild()
     await makeParty(g)
-    await parties.updateParty(env.DB, g, 'RTR001', { requesterId: OWNER, voiceChannelId: '770000000000000009' })
+    await parties.updateParty(env.DB, g, 'RTR001', { actor: OWNER, voiceChannelId: '770000000000000009' })
     const { body } = await command(g, OWNER, 'edit')
     expect(body.type).toBe(9)
     expect(body.data.custom_id).toBe('party_edit;RTR001')

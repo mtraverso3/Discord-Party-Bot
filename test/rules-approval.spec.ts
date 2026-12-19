@@ -145,7 +145,7 @@ describe('queue operations', () => {
     await parties.joinParty(env.DB, guildId, id, user(GOOD))
     const result = await parties.openParty(env.DB, guildId, id, OWNER, policy)
     expect(result.promoted).toEqual([GOOD])
-    const expanded = await parties.updateParty(env.DB, guildId, id, { requesterId: OWNER, maxSize: 4 }, policy)
+    const expanded = await parties.updateParty(env.DB, guildId, id, { actor: OWNER, maxSize: 4 }, policy)
     expect(expanded.promoted).toEqual([])
     expect(expanded.data!.queue.map(m => m.userId)).toContain(BAD)
   })
@@ -476,11 +476,11 @@ describe('per-party opt-in', () => {
     const { id, guildId } = await openParty()
     const policy = rulesAccess(env)
 
-    const on = await parties.updateParty(env.DB, guildId, id, { requesterId: OWNER, rulesRequired: true }, policy)
+    const on = await parties.updateParty(env.DB, guildId, id, { actor: OWNER, rulesRequired: true }, policy)
     expect(on.data!.rulesRequired).toBe(true)
     await expect(parties.joinParty(env.DB, guildId, id, user(BAD), policy)).rejects.toThrow('rules check')
 
-    const off = await parties.updateParty(env.DB, guildId, id, { requesterId: OWNER, rulesRequired: false }, policy)
+    const off = await parties.updateParty(env.DB, guildId, id, { actor: OWNER, rulesRequired: false }, policy)
     expect(off.data!.rulesRequired).toBe(false)
     expect((await parties.joinParty(env.DB, guildId, id, user(BAD), policy)).status).toBe('joined')
   })
@@ -495,8 +495,8 @@ describe('per-party opt-in', () => {
   it('an edit that says nothing about rules leaves the setting alone', async () => {
     const { id, guildId } = await openParty()
     const policy = rulesAccess(env)
-    await parties.updateParty(env.DB, guildId, id, { requesterId: OWNER, rulesRequired: true }, policy)
-    const renamed = await parties.updateParty(env.DB, guildId, id, { requesterId: OWNER, name: 'Renamed' }, policy)
+    await parties.updateParty(env.DB, guildId, id, { actor: OWNER, rulesRequired: true }, policy)
+    const renamed = await parties.updateParty(env.DB, guildId, id, { actor: OWNER, name: 'Renamed' }, policy)
     expect(renamed.data!.name).toBe('Renamed')
     expect(renamed.data!.rulesRequired).toBe(true)
   })

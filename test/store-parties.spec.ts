@@ -260,17 +260,17 @@ describe('update', () => {
   it('validates name and cap', async () => {
     const { guildId, party } = await makeParty()
     await parties.joinParty(env.DB, guildId, party.id, user('a'))
-    expect((await parties.updateParty(env.DB, guildId, party.id, { requesterId: 'owner', name: '  ' })).status).toBe('invalid')
-    expect((await parties.updateParty(env.DB, guildId, party.id, { requesterId: 'owner', maxSize: 1 })).status).toBe('invalid')
-    expect((await parties.updateParty(env.DB, guildId, party.id, { requesterId: 'owner', maxSize: 99 })).status).toBe('invalid')
-    expect((await parties.updateParty(env.DB, guildId, party.id, { requesterId: 'a', name: 'x' })).status).toBe('unauthorized')
+    expect((await parties.updateParty(env.DB, guildId, party.id, { actor: 'owner', name: '  ' })).status).toBe('invalid')
+    expect((await parties.updateParty(env.DB, guildId, party.id, { actor: 'owner', maxSize: 1 })).status).toBe('invalid')
+    expect((await parties.updateParty(env.DB, guildId, party.id, { actor: 'owner', maxSize: 99 })).status).toBe('invalid')
+    expect((await parties.updateParty(env.DB, guildId, party.id, { actor: 'a', name: 'x' })).status).toBe('unauthorized')
   })
 
   it('pulls from the queue when the cap grows on an open party', async () => {
     const { guildId, party } = await makeParty({ maxSize: 1 })
     await parties.joinParty(env.DB, guildId, party.id, user('a'))
     await parties.joinParty(env.DB, guildId, party.id, user('b'))
-    const r = await parties.updateParty(env.DB, guildId, party.id, { requesterId: 'owner', maxSize: 2 })
+    const r = await parties.updateParty(env.DB, guildId, party.id, { actor: 'owner', maxSize: 2 })
     expect(r.status).toBe('updated')
     expect(r.promoted).toEqual(['a'])
     expect(r.data!.queue.map(q => q.userId)).toEqual(['b'])
@@ -280,7 +280,7 @@ describe('update', () => {
     const { guildId, party } = await makeParty({ game: 'Other' })
     await parties.joinParty(env.DB, guildId, party.id, { ...user('a'), ign: 'old-ign' })
     const r = await parties.updateParty(env.DB, guildId, party.id, {
-      requesterId: 'owner', game: 'Valorant', ignMap: { a: 'val-ign' },
+      actor: 'owner', game: 'Valorant', ignMap: { a: 'val-ign' },
     })
     expect(r.gameChanged).toBe(true)
     const a = r.data!.members.find(m => m.userId === 'a')
@@ -399,5 +399,46 @@ describe('inactivity sweep', () => {
 
     expect(await parties.sweepInactiveParties(db)).toHaveLength(0)
     expect((await parties.getParty(env.DB, guildId, party.id))!.members.map(m => m.userId)).toContain('late')
+  })
+})
+
+describe('dashboard actor', () => {
+  const admin = { kind: 'dashboard' as const, name: 'boss@example.com' }
+  const u = (id: string) => ({ userId: id, username: id, displayName: id.toUpperCase() })
+
+  async function seed(guildId: string) {
+    const created = await parties.createParty(env.DB, {
+      id: 'DASH01', guildId, name: 'p', description: '', game: 'Other', owner: u('owner'), maxSize: 2,
+    })
+    if (!created.ok) throw new Error(created.message)
+    return created.party
+  }
+
+  it('manages any party without borrowing the host', async () => {
+    const g = `dash-${Date.now()}`
+    await seed(g)
+    await parties.joinParty(env.DB, g, 'DASH01', u('a'))
+    await parties.joinParty(env.DB, g, 'DASH01', u('b'))
+    expect((await parties.setBanlist(env.DB, g, 'DASH01', admin, 'Ahri')).status).toBe('updated')
+    expect((await parties.updateParty(env.DB, g, 'DASH01', { actor: admin, maxSize: 3 })).status).toBe('updated')
+    expect((await parties.removeMember(env.DB, g, 'DASH01', admin, 'a')).status).toBe('removed')
+    expect((await parties.promoteOwner(env.DB, g, 'DASH01', admin, 'b')).status).toBe('promoted')
+    expect((await parties.closeParty(env.DB, g, 'DASH01', admin)).status).toBe('closed')
+  })
+
+  it('still works after the host changes under it', async () => {
+    const g = `dash-race-${Date.now()}`
+    await seed(g)
+    await parties.joinParty(env.DB, g, 'DASH01', u('a'))
+    await parties.promoteOwner(env.DB, g, 'DASH01', 'owner', 'a')
+    const res = await parties.setBanlist(env.DB, g, 'DASH01', admin, 'Ahri\nZed')
+    expect(res.status).toBe('updated')
+    expect(res.data?.banlist?.source).toEqual(['Ahri', 'Zed'])
+  })
+
+  it("still can't remove the host", async () => {
+    const g = `dash-host-${Date.now()}`
+    await seed(g)
+    expect((await parties.removeMember(env.DB, g, 'DASH01', admin, 'owner')).status).toBe('is_owner')
   })
 })

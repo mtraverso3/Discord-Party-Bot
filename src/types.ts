@@ -49,6 +49,20 @@ export interface UserRef {
   ign?: string
 }
 
+/**
+ * Who is acting on a party. A Discord user ID is held to the host checks: only
+ * the party's host may manage it. A dashboard admin may manage any party on
+ * their server, and is recorded in its history as themselves.
+ */
+export type PartyActor = string | DashboardActor
+
+export interface DashboardActor {
+  kind: 'dashboard'
+  /** Discord user ID, for admins who signed in from Discord. */
+  userId?: string
+  name: string
+}
+
 // ── Rules check (ported from the standalone Python bot) ─────────────────────
 
 export interface RulesPage { title: string; text: string }

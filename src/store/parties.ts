@@ -1,7 +1,7 @@
 import type { RulesAccess } from '../lib/rules'
 import type {
   ApproveResult, BanList, ClaimResult, CloseResult, DenyResult, DisbandResult, ForceAddResult,
-  JoinResult, LeaveResult, MoveQueueResult, OpenResult, PartyData, PartyMember,
+  JoinResult, LeaveResult, MoveQueueResult, OpenResult, PartyActor, PartyData, PartyMember,
   PromoteResult, QueueEntry, RemoveResult, SetBanlistResult, SetIgnResult,
   UpdateResult, UserRef,
 } from '../types'
@@ -31,6 +31,26 @@ export const UNCLAIMED = ''
 
 export function isUnclaimed(party: { ownerId: string }): boolean {
   return party.ownerId === UNCLAIMED
+}
+
+// ── Actors ───────────────────────────────────────────────────────────────────
+
+/** Whether this actor may manage the party: its host, or any dashboard admin. */
+function mayManage(party: PartyData, actor: PartyActor): boolean {
+  return typeof actor !== 'string' || party.ownerId === actor
+}
+
+/** The actor as a history event's subject. */
+function actorEvent(party: PartyData, actor: PartyActor): { userId?: string; displayName?: string; detail?: Record<string, unknown> } {
+  if (typeof actor === 'string') {
+    return { userId: actor, displayName: party.members.find(m => m.userId === actor)?.displayName }
+  }
+  return { userId: actor.userId, displayName: actor.name, detail: { via: 'dashboard' } }
+}
+
+/** The actor's ID or name, for an event about someone else. */
+function actorRef(actor: PartyActor): string {
+  return typeof actor === 'string' ? actor : actor.userId ?? actor.name
 }
 
 // ── Row mapping ──────────────────────────────────────────────────────────────
@@ -414,12 +434,12 @@ export async function joinParty(db: D1Database, guildId: string, partyId: string
 }
 
 export async function forceAdd(
-  db: D1Database, guildId: string, partyId: string, requesterId: string, user: UserRef, rules?: RulesAccess): Promise<ForceAddResult> {
+  db: D1Database, guildId: string, partyId: string, actor: PartyActor, user: UserRef, rules?: RulesAccess): Promise<ForceAddResult> {
   await requirePartyApproval(db, rules, guildId, partyId, user.userId)
 
   const party = await getParty(db, guildId, partyId)
   if (!party) return { status: 'not_found' }
-  if (party.ownerId !== requesterId) return { status: 'unauthorized', data: party }
+  if (!mayManage(party, actor)) return { status: 'unauthorized', data: party }
   if (party.members.some(m => m.userId === user.userId)) return { status: 'already_member', data: party }
   if (party.members.length >= party.maxSize) return { status: 'full', data: party }
 
@@ -453,7 +473,7 @@ export async function forceAdd(
   if (!after) return { status: 'not_found' }
   if (after.members.some(m => m.userId === user.userId)) {
     await history.logEvent(db, guildId, partyId, 'joined',
-      { userId: user.userId, displayName: user.displayName, detail: { addedBy: requesterId } })
+      { userId: user.userId, displayName: user.displayName, detail: { addedBy: actorRef(actor), ...(typeof actor === 'string' ? {} : { via: 'dashboard' }) } })
     return { status: 'added', data: after }
   }
   return { status: 'full', data: after }
@@ -497,10 +517,10 @@ export async function leaveParty(
 }
 
 export async function removeMember(
-  db: D1Database, guildId: string, partyId: string, requesterId: string, userId: string, rules?: RulesAccess): Promise<RemoveResult> {
+  db: D1Database, guildId: string, partyId: string, actor: PartyActor, userId: string, rules?: RulesAccess): Promise<RemoveResult> {
   const party = await getParty(db, guildId, partyId)
   if (!party) return { status: 'not_found' }
-  if (party.ownerId !== requesterId) return { status: 'unauthorized', data: party }
+  if (!mayManage(party, actor)) return { status: 'unauthorized', data: party }
   if (userId === party.ownerId) return { status: 'is_owner', data: party }
   if (!party.members.some(m => m.userId === userId)) return { status: 'not_in', data: party }
 
@@ -510,12 +530,12 @@ export async function removeMember(
 }
 
 export async function approveQueued(
-  db: D1Database, guildId: string, partyId: string, requesterId: string, userId: string, rules?: RulesAccess): Promise<ApproveResult> {
+  db: D1Database, guildId: string, partyId: string, actor: PartyActor, userId: string, rules?: RulesAccess): Promise<ApproveResult> {
   await requirePartyApproval(db, rules, guildId, partyId, userId)
 
   const party = await getParty(db, guildId, partyId)
   if (!party) return { status: 'not_found' }
-  if (party.ownerId !== requesterId) return { status: 'unauthorized', data: party }
+  if (!mayManage(party, actor)) return { status: 'unauthorized', data: party }
   if (party.members.length >= party.maxSize) return { status: 'full', data: party }
   if (!party.queue.some(q => q.userId === userId)) return { status: 'not_queued', data: party }
 
@@ -542,11 +562,11 @@ export async function approveQueued(
 }
 
 export async function denyQueued(
-  db: D1Database, guildId: string, partyId: string, requesterId: string, userId: string,
+  db: D1Database, guildId: string, partyId: string, actor: PartyActor, userId: string,
 ): Promise<DenyResult> {
   const party = await getParty(db, guildId, partyId)
   if (!party) return { status: 'not_found' }
-  if (party.ownerId !== requesterId) return { status: 'unauthorized', data: party }
+  if (!mayManage(party, actor)) return { status: 'unauthorized', data: party }
   const subject = party.queue.find(q => q.userId === userId)
   if (!subject) return { status: 'not_queued', data: party }
 
@@ -561,11 +581,11 @@ export async function denyQueued(
 }
 
 export async function moveQueued(
-  db: D1Database, guildId: string, partyId: string, requesterId: string, userId: string, direction: 'up' | 'down',
+  db: D1Database, guildId: string, partyId: string, actor: PartyActor, userId: string, direction: 'up' | 'down',
 ): Promise<MoveQueueResult> {
   const party = await getParty(db, guildId, partyId)
   if (!party) return { status: 'not_found' }
-  if (party.ownerId !== requesterId) return { status: 'unauthorized', data: party }
+  if (!mayManage(party, actor)) return { status: 'unauthorized', data: party }
 
   const idx = party.queue.findIndex(q => q.userId === userId)
   if (idx === -1) return { status: 'not_queued', data: party }
@@ -596,12 +616,12 @@ export async function moveQueued(
 }
 
 export async function promoteOwner(
-  db: D1Database, guildId: string, partyId: string, requesterId: string, userId: string, rules?: RulesAccess): Promise<PromoteResult> {
+  db: D1Database, guildId: string, partyId: string, actor: PartyActor, userId: string, rules?: RulesAccess): Promise<PromoteResult> {
   await requirePartyApproval(db, rules, guildId, partyId, userId)
 
   const party = await getParty(db, guildId, partyId)
   if (!party) return { status: 'not_found' }
-  if (party.ownerId !== requesterId) return { status: 'unauthorized', data: party }
+  if (!mayManage(party, actor)) return { status: 'unauthorized', data: party }
   if (userId === party.ownerId) return { status: 'already_owner', data: party }
   if (!party.members.some(m => m.userId === userId)) return { status: 'not_in', data: party }
 
@@ -616,7 +636,7 @@ export async function promoteOwner(
   if (after?.ownerId === userId) {
     await history.logEvent(db, guildId, partyId, isUnclaimed(party) ? 'claimed' : 'owner_changed', {
       userId, displayName: after.members.find(m => m.userId === userId)?.displayName,
-      detail: { from: party.ownerId, to: userId },
+      detail: { from: party.ownerId, to: userId, ...(typeof actor === 'string' ? {} : { via: 'dashboard' }) },
     })
   }
   return { status: 'promoted', data: after ?? undefined }
@@ -698,25 +718,25 @@ export async function claimParty(
 
 // ── Party-level mutations ────────────────────────────────────────────────────
 
-export async function closeParty(db: D1Database, guildId: string, partyId: string, requesterId: string): Promise<CloseResult> {
+export async function closeParty(db: D1Database, guildId: string, partyId: string, actor: PartyActor): Promise<CloseResult> {
   const party = await getParty(db, guildId, partyId)
   if (!party) return { status: 'not_found' }
-  if (party.ownerId !== requesterId) return { status: 'unauthorized', data: party }
+  if (!mayManage(party, actor)) return { status: 'unauthorized', data: party }
   // Nobody could approve the queue of a closed party with no owner.
   if (isUnclaimed(party)) return { status: 'unclaimed', data: party }
   if (party.isClosed) return { status: 'already_closed', data: party }
 
   await db.prepare('UPDATE parties SET is_closed = 1, last_activity_at = ?3 WHERE guild_id = ?1 AND id = ?2')
     .bind(guildId, partyId, Date.now()).run()
-  await history.logEvent(db, guildId, partyId, 'closed', { userId: requesterId })
+  await history.logEvent(db, guildId, partyId, 'closed', actorEvent(party, actor))
   const after = await getParty(db, guildId, partyId)
   return { status: 'closed', data: after ?? undefined }
 }
 
-export async function openParty(db: D1Database, guildId: string, partyId: string, requesterId: string, rules?: RulesAccess): Promise<OpenResult> {
+export async function openParty(db: D1Database, guildId: string, partyId: string, actor: PartyActor, rules?: RulesAccess): Promise<OpenResult> {
   const party = await getParty(db, guildId, partyId)
   if (!party) return { status: 'not_found', promoted: [] }
-  if (party.ownerId !== requesterId) return { status: 'unauthorized', data: party, promoted: [] }
+  if (!mayManage(party, actor)) return { status: 'unauthorized', data: party, promoted: [] }
   if (!party.isClosed) return { status: 'already_open', data: party, promoted: [] }
 
   const now = Date.now()
@@ -733,7 +753,7 @@ export async function openParty(db: D1Database, guildId: string, partyId: string
     await db.batch(promoted.map(uid => assignBanStmt(db, guildId, partyId, uid)))
     after = (await getParty(db, guildId, partyId)) ?? after
   }
-  await history.logEvent(db, guildId, partyId, 'opened', { userId: requesterId })
+  await history.logEvent(db, guildId, partyId, 'opened', actorEvent(party, actor))
   await history.logPromotions(db, guildId, partyId, promoted, after)
   return { status: 'opened', data: after, promoted }
 }
@@ -753,11 +773,11 @@ export async function setMemberIgn(
 }
 
 export async function setBanlist(
-  db: D1Database, guildId: string, partyId: string, requesterId: string, raw: string,
+  db: D1Database, guildId: string, partyId: string, actor: PartyActor, raw: string,
 ): Promise<SetBanlistResult> {
   const party = await getParty(db, guildId, partyId)
   if (!party) return { status: 'not_found' }
-  if (party.ownerId !== requesterId) return { status: 'unauthorized', data: party }
+  if (!mayManage(party, actor)) return { status: 'unauthorized', data: party }
 
   const source = raw.split('\n').map(l => l.trim()).filter(l => l.length > 0).slice(0, MAX_BANLIST)
   const now = Date.now()
@@ -774,14 +794,15 @@ export async function setBanlist(
     touchStmt(db, guildId, partyId, now),
   ]
   await db.batch(stmts)
+  const by = actorEvent(party, actor)
   await history.logEvent(db, guildId, partyId, 'banlist_set',
-    { userId: requesterId, detail: { count: source.length } })
+    { ...by, detail: { ...by.detail, count: source.length } })
   const after = await getParty(db, guildId, partyId)
   return { status: 'updated', data: after ?? undefined }
 }
 
 export interface UpdatePartyInput {
-  requesterId: string
+  actor: PartyActor
   name?: string
   description?: string
   maxSize?: number
@@ -797,7 +818,7 @@ export async function updateParty(db: D1Database, guildId: string, partyId: stri
     ({ status, data: party ?? undefined, promoted: [], nameChanged: false, gameChanged: false, message })
 
   if (!party) return { status: 'not_found', promoted: [], nameChanged: false, gameChanged: false }
-  if (party.ownerId !== input.requesterId) return fail('', 'unauthorized')
+  if (!mayManage(party, input.actor)) return fail('', 'unauthorized')
 
   let name = party.name
   if (input.name != null) {
@@ -863,8 +884,9 @@ export async function updateParty(db: D1Database, guildId: string, partyId: stri
     after = (await getParty(db, guildId, partyId)) ?? after
   }
   if (gameChanged) {
+    const by = actorEvent(party, input.actor)
     await history.logEvent(db, guildId, partyId, 'game_changed',
-      { userId: input.requesterId, detail: { from: party.game, to: after.game } })
+      { ...by, detail: { ...by.detail, from: party.game, to: after.game } })
   }
   await history.logPromotions(db, guildId, partyId, promoted, after)
   return { status: 'updated', data: after, promoted, nameChanged, gameChanged }
