@@ -86,7 +86,7 @@ export function Templates() {
           {templates.map(t => (
             <Card key={t.id} className="gap-4">
               <CardHeader>
-                <CardTitle className="flex items-center gap-2">
+                <CardTitle className="flex min-w-0 items-center gap-2 leading-normal">
                   <span className="truncate">{t.label}</span>
                   {t.isDefault && <Badge variant="outline" className="font-normal text-muted-foreground" title="/party host uses this one when no template is named">Default</Badge>}
                 </CardTitle>
