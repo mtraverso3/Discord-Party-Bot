@@ -115,7 +115,9 @@ export default {
 
     // Everything goes through discord-hono from here. The body has already been
     // consumed, so re-attach it on a fresh Request; signature stays valid
-    // because we pass the same bytes and headers.
+    // because we pass the same bytes and headers. discord-hono checks the
+    // signature again; that is deliberate, so no path can reach a handler
+    // unverified even if the checks above are ever reordered.
     return inner.fetch(
       new Request(req.url, { method: 'POST', headers: req.headers, body }),
       env as any,

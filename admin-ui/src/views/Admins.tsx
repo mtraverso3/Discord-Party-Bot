@@ -44,7 +44,7 @@ export function AdminsCard({ superAdmin }: { superAdmin: boolean }) {
   }
 
   const remove = async (a: Admin) => {
-    if (!(await confirm(`Remove ${a.displayName || a.userId} from the dashboard admins? They will lose access at their next sign-in.`, 'Remove'))) return
+    if (!(await confirm(`Remove ${a.displayName || a.userId} from the dashboard admins? They lose access right away.`, 'Remove'))) return
     try {
       await api(`/admins/${a.userId}`, { method: 'DELETE' })
       setData(admins.filter(x => x.userId !== a.userId))
