@@ -1,10 +1,9 @@
 import {
   ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Crown, Ellipsis, Lock, LockOpen, Megaphone, Plus,
-  RefreshCw, Search, Swords, Timer, Trash2, UserMinus, UserPlus, UserRound, Volume1, Volume2, VolumeX, X,
+  Search, Swords, Timer, Trash2, UserMinus, UserPlus, UserRound, Volume1, Volume2, VolumeX, X,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api } from '../api'
-import { cn } from '@/lib/utils'
 import { defaultGame, gameChoices } from '../games'
 import { useToast } from '../components/Toast'
 import { useConfirm } from '../components/Confirm'
@@ -26,10 +25,8 @@ import {
 import { Input } from '../components/ui/input'
 import { Progress } from '../components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
-import { Switch } from '../components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { Textarea } from '../components/ui/textarea'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/tooltip'
 import { useGuildData } from '../lib/guildData'
 import { useLoad } from '../lib/useLoad'
 import { deadlineOf, fmtAbs, relTime } from '../lib/time'
@@ -171,17 +168,16 @@ function PartyList({ parties, settings, voiceChannels, textChannels, onRefresh, 
   const confirm = useConfirm()
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<SortMode>(() => (readPref('pb-sort') as SortMode) || 'newest')
-  const [auto, setAuto] = useState(() => readPref('pb-autorefresh') === '1')
   const [showCreate, setShowCreate] = useState(false)
-  const [refreshing, setRefreshing] = useState(false)
 
+  // Keep the list current while it is open; skip while the tab is in the background.
   useEffect(() => {
-    if (!auto) return
     const t = setInterval(() => {
+      if (document.hidden) return
       api<Party[]>('/parties').then(ps => setParties(() => ps)).catch(() => {})
     }, 10000)
     return () => clearInterval(t)
-  }, [auto, setParties])
+  }, [setParties])
 
   const filtered = applyFilterSort(parties, query, sort)
 
@@ -204,26 +200,6 @@ function PartyList({ parties, settings, voiceChannels, textChannels, onRefresh, 
             {SORTS.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}
           </SelectContent>
         </Select>
-        <label
-          className="flex h-9 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm text-muted-foreground shadow-xs dark:bg-input/30"
-          title="Refresh the list every 10 seconds"
-        >
-          <Switch checked={auto} onCheckedChange={v => { setAuto(v); writePref('pb-autorefresh', v ? '1' : '0') }} />
-          Auto-refresh
-        </label>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Refresh"
-              onClick={async () => { setRefreshing(true); await onRefresh(); setRefreshing(false) }}
-            >
-              <RefreshCw className={cn(refreshing && 'animate-spin')} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Refresh</TooltipContent>
-        </Tooltip>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="icon" aria-label="More actions"><Ellipsis /></Button>
@@ -640,12 +616,15 @@ function PeopleSection({ p, avatars, onUpdate }: { p: Party; avatars: Avatars; o
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <div className="space-y-4">
         <Card className="gap-0 py-0">
           <CardHeader className="border-b py-4 [.border-b]:pb-4">
             <CardTitle className="text-sm">Members</CardTitle>
-            <CardDescription>{p.members.length} of {p.maxSize} spots taken</CardDescription>
+            <CardAction>
+              <Button variant="ghost" size="sm" busy={voiceBusy} onClick={checkVoice}>
+                {!voiceBusy && <Volume2 />}{voice ? 'Refresh voice' : 'Check voice'}
+              </Button>
+            </CardAction>
           </CardHeader>
           <div className="divide-y">
             {p.members.map(m => (
@@ -654,6 +633,7 @@ function PeopleSection({ p, avatars, onUpdate }: { p: Party; avatars: Avatars; o
                 p={p}
                 m={m}
                 avatarUrl={avatars[m.userId]}
+                voiceTag={voice ? voiceTagOf(voice, m.userId) : null}
                 onPromote={() => call(() => api<Party>(`/parties/${p.id}/members/${m.userId}/promote`, { method: 'POST' }), 'Host changed')}
                 onRemove={() => call(() => api<Party>(`/parties/${p.id}/members/${m.userId}`, { method: 'DELETE' }), 'Removed')}
                 confirmPromote={() => confirm(`Make ${m.displayName} the host of "${p.name}"?`, 'Make host')}
@@ -704,55 +684,15 @@ function PeopleSection({ p, avatars, onUpdate }: { p: Party; avatars: Avatars; o
           </Card>
         )}
       </div>
-
-      <Card className="h-fit gap-4">
-        <CardHeader>
-          <CardTitle className="text-sm">Voice</CardTitle>
-          <CardDescription>See which members are in the linked voice channel.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <Button variant="outline" size="sm" className="w-full" busy={voiceBusy} onClick={checkVoice}>
-            {!voiceBusy && <Volume2 />}Check voice
-          </Button>
-          {voice && <VoiceReport voice={voice} members={p.members} />}
-        </CardContent>
-      </Card>
-    </div>
   )
 }
 
-/** Structured breakdown of where each party member is in voice. */
-function VoiceReport({ voice, members }: { voice: VoiceStatus; members: PartyMember[] }) {
-  const nameOf = (id: string) => members.find(x => x.userId === id)?.displayName ?? id
-  const inLinked = voice.states.filter(s => voice.voiceChannelId && s.channelId === voice.voiceChannelId)
-  const elsewhere = voice.states.filter(s => s.channelId && s.channelId !== voice.voiceChannelId)
-  const notInVoice = voice.states.filter(s => !s.channelId)
-
-  const groups: { key: string; icon: ReactNode; label: string; ids: string[]; tone: string }[] = [
-    { key: 'linked', icon: <Volume2 />, label: voice.voiceChannelId ? 'In linked voice' : 'In voice', ids: (voice.voiceChannelId ? inLinked : elsewhere).map(s => s.userId), tone: 'text-success' },
-    ...(voice.voiceChannelId ? [{ key: 'elsewhere', icon: <Volume1 />, label: 'In another channel', ids: elsewhere.map(s => s.userId), tone: 'text-warning' }] : []),
-    { key: 'none', icon: <VolumeX />, label: 'Not in voice', ids: notInVoice.map(s => s.userId), tone: 'text-muted-foreground' },
-  ]
-  const total = voice.states.length
-
-  return (
-    <div className="divide-y rounded-lg border text-sm">
-      {groups.map(g => (
-        <div key={g.key} className="flex items-start gap-2.5 px-3 py-2.5">
-          <span className={cn('mt-0.5 shrink-0 [&_svg]:size-4', g.tone)}>{g.icon}</span>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-baseline justify-between gap-1.5">
-              <span className="font-medium">{g.label}</span>
-              <span className="text-xs text-muted-foreground tabular-nums">{g.ids.length}/{total}</span>
-            </div>
-            <div className="mt-0.5 text-xs text-muted-foreground">
-              {g.ids.length ? g.ids.map(nameOf).join(', ') : '—'}
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  )
+function voiceTagOf(voice: VoiceStatus, userId: string): ReactNode {
+  const st = voice.states.find(x => x.userId === userId)
+  const ch = st?.channelId ?? null
+  if (!ch) return <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><VolumeX className="size-3.5" />Not in voice</span>
+  if (voice.voiceChannelId && ch !== voice.voiceChannelId) return <span className="inline-flex items-center gap-1 text-xs text-warning"><Volume1 className="size-3.5" />Other channel</span>
+  return <span className="inline-flex items-center gap-1 text-xs text-success"><Volume2 className="size-3.5" />In voice</span>
 }
 
 function PersonCell({ name, username, userId, ign, avatarUrl, badges }: {
@@ -780,10 +720,11 @@ function PersonCell({ name, username, userId, ign, avatarUrl, badges }: {
   )
 }
 
-function MemberRow({ p, m, avatarUrl, onPromote, onRemove, confirmPromote }: {
+function MemberRow({ p, m, avatarUrl, voiceTag, onPromote, onRemove, confirmPromote }: {
   p: Party
   m: PartyMember
   avatarUrl?: string | null
+  voiceTag?: ReactNode
   onPromote: () => void
   onRemove: () => void
   confirmPromote: () => Promise<boolean>
@@ -801,6 +742,7 @@ function MemberRow({ p, m, avatarUrl, onPromote, onRemove, confirmPromote }: {
           {isOwner && <span className="text-xs font-normal text-muted-foreground">Host</span>}
         </>}
       />
+      {voiceTag}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${m.displayName}`}><Ellipsis /></Button>

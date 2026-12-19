@@ -8,13 +8,14 @@ import { Input } from '../components/ui/input'
 import { useGuildData } from '../lib/guildData'
 import { useLoad } from '../lib/useLoad'
 import type { GuildSettings } from '../types'
+import { Games } from './Games'
 
 export function Settings() {
   const guildData = useGuildData()
   const { data: settings, error } = useLoad(() => guildData.getSettings(true))
   if (error) return <ErrorNote>Error: {error}</ErrorNote>
   if (!settings) return <PageSkeleton rows={3} />
-  return <SettingsForm initial={settings} />
+  return <div className="space-y-6"><SettingsForm initial={settings} /><Games /></div>
 }
 
 function SettingsForm({ initial }: { initial: GuildSettings }) {
@@ -67,11 +68,6 @@ function SettingsForm({ initial }: { initial: GuildSettings }) {
           </div>
         </CardContent>
       </Card>
-
-      <p className="px-1 text-sm text-muted-foreground">
-        Who can post, claim and bump parties, and invite from the desktop client, is set under{' '}
-        <a className="font-medium text-foreground underline underline-offset-4" href="#/permissions">Permissions</a>.
-      </p>
     </form>
   )
 }
