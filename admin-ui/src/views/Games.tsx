@@ -1,10 +1,9 @@
-import { Gamepad2, Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../api'
 import { useConfirm } from '../components/Confirm'
 import { useToast } from '../components/Toast'
 import { ErrorNote, PageSkeleton } from '../components/common'
-import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from '../components/ui/card'
 import { Input } from '../components/ui/input'
@@ -99,19 +98,16 @@ function GameManager({ settings, onSaved }: { settings: GuildSettings; onSaved: 
             const on = !settings.disabledGames.includes(g)
             return (
               <li key={g} className="flex items-center gap-3 px-6 py-3 text-sm transition-colors hover:bg-accent/30">
-                <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-md border', on ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>
-                  <Gamepad2 className="size-4" />
-                </span>
                 <div className="min-w-0 flex-1">
                   <div className={cn('truncate', on ? 'font-medium' : 'text-muted-foreground')}>{g}</div>
-                  <div className="flex flex-wrap gap-1 pt-0.5">
-                    <Badge variant={builtin ? 'secondary' : 'outline'} className="px-1.5 py-0 text-[0.65rem]">{builtin ? 'Built-in' : 'Custom'}</Badge>
-                    {g.startsWith('LoL ') && (
-                      <Badge variant="primary" className="px-1.5 py-0 text-[0.65rem]" title="Desktop client lobby tools and match tracking work with League games">
-                        League features
-                      </Badge>
-                    )}
-                  </div>
+                  {(!builtin || g.startsWith('LoL ')) && (
+                    <div
+                      className="text-xs text-muted-foreground"
+                      title={builtin ? 'Desktop client lobby tools and match tracking work with League games' : undefined}
+                    >
+                      {builtin ? 'League features' : 'Custom'}
+                    </div>
+                  )}
                 </div>
                 {!builtin && (
                   <Tooltip>

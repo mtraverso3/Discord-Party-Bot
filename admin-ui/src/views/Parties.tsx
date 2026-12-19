@@ -13,8 +13,8 @@ import { GameList } from '../components/GameList'
 import { UserPicker, type UserPickerHandle } from '../components/UserPicker'
 import { ChannelSelect } from '../components/ChannelSelect'
 import {
-  CheckboxCard, CopyId, CountPill, EmptyState, ErrorNote, Field, GameSelect, MiniStat, Mono, PageSkeleton, SectionLabel,
-  SectionSkeleton, StatusDot,
+  CheckboxCard, CopyId, CountPill, EmptyState, ErrorNote, Field, GameSelect, Meta, MiniStat, PageSkeleton, SectionLabel,
+  SectionSkeleton,
 } from '../components/common'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
@@ -272,7 +272,7 @@ function PartyList({ parties, settings, voiceChannels, textChannels, onRefresh, 
                 ? `${parties.length} ${parties.length === 1 ? 'party' : 'parties'}`
                 : `${filtered.length} of ${parties.length} parties`}
             </span>
-            <span className="hidden sm:inline">Roster · Auto-disband</span>
+            
           </div>
           {filtered.length === 0 ? (
             <p className="px-4 py-10 text-center text-sm text-muted-foreground">No parties match “{query}”.</p>
@@ -300,24 +300,22 @@ function PartyListRow({ party: p, onOpen }: { party: Party; onOpen: () => void }
       className="group flex w-full flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-left transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none"
       onClick={onOpen}
     >
-      <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
-        <Badge variant={status.variant} className="w-24 justify-center"><StatusDot />{status.label}</Badge>
-        <div className="min-w-0">
-          <div className="truncate text-sm font-medium">{p.name}</div>
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="truncate">{p.game}</span>
-            <span>·</span>
-            <Mono>{p.id}</Mono>
-          </div>
+      <div className="min-w-0 flex-1 basis-60">
+        <div className="flex items-center gap-2">
+          <span className="truncate text-sm font-medium">{p.name}</span>
+          {status.flag && <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">{p.isClosed && <Lock className="size-3" />}{status.flag}</span>}
+        </div>
+        <div className="truncate text-xs text-muted-foreground">
+          {p.game}{p.ownerName ? ' · ' + p.ownerName : ''}
         </div>
       </div>
       <div className="flex items-center gap-4">
         <div className="flex w-32 items-center gap-2">
-          <Progress value={pct} className="h-1.5" indicatorClassName={pct >= 100 ? 'bg-warning' : undefined} />
+          <Progress value={pct} className="h-1.5" />
           <span className="w-9 text-right text-xs text-muted-foreground tabular-nums">{p.members.length}/{p.maxSize}</span>
         </div>
-        <span className="w-20">
-          {p.queue.length > 0 && <Badge variant="warning">{p.queue.length} queued</Badge>}
+        <span className="w-20 text-xs text-muted-foreground tabular-nums">
+          {p.queue.length > 0 && <span className="font-medium text-foreground">+{p.queue.length} queued</span>}
         </span>
         <span
           className="inline-flex w-24 items-center gap-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
@@ -347,14 +345,9 @@ function applyFilterSort(parties: Party[], query: string, sort: SortMode): Party
   return out
 }
 
-function statusOf(p: Party): { variant: 'destructive' | 'warning' | 'success' | 'primary'; label: string } {
-  return p.isClosed
-    ? { variant: 'destructive', label: 'Closed' }
-    : isUnclaimed(p)
-    ? { variant: 'primary', label: 'Unclaimed' }
-    : p.members.length >= p.maxSize
-      ? { variant: 'warning', label: 'Full' }
-      : { variant: 'success', label: 'Open' }
+/** Open is the normal state and full shows in the roster count, so only the exceptions get a label. */
+function statusOf(p: Party): { flag: string | null } {
+  return { flag: p.isClosed ? 'Closed' : isUnclaimed(p) ? 'Unclaimed' : null }
 }
 
 function isUnclaimed(p: Party): boolean {
@@ -532,19 +525,20 @@ function PartyDetail({ party: p, voiceChannels, onUpdate, onRemove }: {
 
       <Card className="gap-5">
         <CardHeader>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={status.variant}><StatusDot />{status.label}</Badge>
-            <Badge variant="outline">{p.game}</Badge>
-            {p.rulesRequired && <Badge variant="primary">Rules check</Badge>}
-          </div>
-          <CardTitle className="mt-1 text-xl tracking-tight">{p.name}</CardTitle>
-          <CardDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            {isUnclaimed(p)
-              ? <span>No host yet. Make a member the host, or claim it in Discord.</span>
-              : <span>Hosted by <span className="font-medium text-foreground">{owner?.displayName ?? p.ownerName}</span></span>}
-            <span aria-hidden>·</span>
-            <CopyId id={p.id} />
-          </CardDescription>
+          <CardTitle className="flex flex-wrap items-center gap-2 text-xl tracking-tight">
+            {p.name}
+            {status.flag && <Badge variant="outline" className="font-normal text-muted-foreground">{status.flag}</Badge>}
+          </CardTitle>
+          <Meta
+            items={[
+              p.game,
+              isUnclaimed(p)
+                ? 'No host yet'
+                : <span>Hosted by <span className="font-medium text-foreground">{owner?.displayName ?? p.ownerName}</span></span>,
+              p.rulesRequired && 'Rules check required',
+              <CopyId id={p.id} label="Party ID" />,
+            ]}
+          />
           <CardAction className="flex gap-2">
             <Button
               variant="outline"
@@ -570,13 +564,13 @@ function PartyDetail({ party: p, voiceChannels, onUpdate, onRemove }: {
         </CardHeader>
         <CardContent className="space-y-4">
           {p.description && <p className="text-sm whitespace-pre-line text-muted-foreground">{p.description}</p>}
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <div className="rounded-lg border bg-muted/30 px-3 py-2.5">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-4 border-t pt-4 md:grid-cols-4">
+            <div className="min-w-0">
               <div className="text-xs text-muted-foreground">Roster</div>
-              <div className="mt-0.5 text-lg font-semibold tabular-nums">{p.members.length}<span className="text-sm font-normal text-muted-foreground"> / {p.maxSize}</span></div>
+              <div className="mt-0.5 text-base font-semibold tabular-nums">{p.members.length}<span className="text-sm font-normal text-muted-foreground"> / {p.maxSize}</span></div>
               <Progress value={Math.min(100, (p.members.length / p.maxSize) * 100)} className="mt-1.5 h-1" />
             </div>
-            <MiniStat label="Queue" value={p.queue.length} />
+            <MiniStat label="Queue" value={p.queue.length || 'Empty'} />
             <MiniStat label="Last activity" value={lastLabel} title={fmtAbs(last)} />
             <MiniStat label="Auto-disband" value={dueLabel} title={fmtAbs(deadline)} />
           </div>
@@ -774,14 +768,12 @@ function PersonCell({ name, username, userId, ign, avatarUrl, badges }: {
       <Avatar name={name} imageUrl={avatarUrl} className="size-9" />
       <div className="min-w-0">
         <div className="flex items-center gap-1.5 text-sm">
-          <span className="truncate font-medium">{name}</span>
+          <span className="truncate font-medium" title={'Discord ID ' + userId}>{name}</span>
           {badges}
         </div>
         <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           <span className="truncate">@{username}</span>
           {ign && <><span aria-hidden>·</span><span className="truncate">{ign}</span></>}
-          <span aria-hidden className="hidden md:inline">·</span>
-          <Mono className="hidden md:inline">{userId}</Mono>
         </div>
       </div>
     </div>
@@ -806,7 +798,7 @@ function MemberRow({ p, m, avatarUrl, onPromote, onRemove, confirmPromote }: {
         ign={m.ign}
         avatarUrl={avatarUrl}
         badges={<>
-          {isOwner && <Badge variant="warning" className="px-1.5"><Crown />Host</Badge>}
+          {isOwner && <span className="text-xs font-normal text-muted-foreground">Host</span>}
         </>}
       />
       <DropdownMenu>

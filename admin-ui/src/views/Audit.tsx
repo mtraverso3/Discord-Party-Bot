@@ -6,7 +6,6 @@ import { fmtAbs, relTime } from '../lib/time'
 import type { AuditChange, AuditEntry, AuditRef, Party } from '../types'
 import { EmptyState, ErrorNote, PageSkeleton } from '../components/common'
 import { Avatar } from '../components/Avatar'
-import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { Input } from '../components/ui/input'
@@ -290,12 +289,6 @@ function Details({ entry, live, name }: { entry: AuditEntry; live: Map<string, P
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
-const METHOD_TONE: Record<string, string> = {
-  POST: 'bg-primary/10 text-primary',
-  PATCH: 'bg-warning-muted text-warning',
-  DELETE: 'bg-danger-muted text-destructive',
-}
-
 export function Audit() {
   const { data: first, error, reload } = useLoad(() => api<AuditEntry[]>(`/log?limit=${PAGE}`))
   const { data: partyList } = useLoad(() => api<Party[]>('/parties'))
@@ -434,20 +427,17 @@ export function Audit() {
                     aria-expanded={expandable ? isOpen : undefined}
                   >
                     <TableCell className="align-top whitespace-nowrap text-muted-foreground" title={fmtAbs(entry.ts)}>
-                      {whenLabel(entry.ts)}
+                      <div>{whenLabel(entry.ts)}</div>
+                      {src && <div className="text-xs text-muted-foreground/80">{src === 'discord' ? 'Discord' : 'Dashboard'}</div>}
                     </TableCell>
                     <TableCell className="align-top whitespace-nowrap">
                       <span className="flex items-center gap-2">
                         <Avatar name={admin} className="size-6" />
                         <span className="max-w-36 truncate">{admin}</span>
-                        {src === 'discord' && <Badge variant="outline" className="text-[0.65rem]">Discord</Badge>}
                       </span>
                     </TableCell>
                     <TableCell className="align-top whitespace-normal">
                       <span className="flex items-start gap-2">
-                        {src === 'dashboard' && (
-                          <Badge className={cn('mt-0.5 w-14 shrink-0 justify-center font-mono text-[0.65rem]', METHOD_TONE[entry.method])}>{entry.method}</Badge>
-                        )}
                         <span className="flex-1">
                           {entry.summary ? <LinkedSummary entry={entry} live={live} /> : text}
                         </span>

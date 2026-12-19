@@ -166,10 +166,6 @@ export function App() {
 function PickerLayout({ label, theme, onToggleTheme }: { label: string; theme: Theme; onToggleTheme: () => void }) {
   return (
     <div className="relative min-h-svh overflow-hidden">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-[radial-gradient(ellipse_at_top,var(--color-primary)_0%,transparent_65%)] opacity-[0.12]"
-      />
       <header className="relative mx-auto flex w-full max-w-3xl items-center justify-end gap-1 px-4 pt-4 sm:px-6">
         {label && <span className="mr-2 hidden text-xs text-muted-foreground sm:block">{label}</span>}
         <ThemeButton theme={theme} onToggle={onToggleTheme} />
@@ -376,7 +372,6 @@ function PageHeader({ route }: { route: { tab: string; sub: string | null } }) {
   return (
     <div className="mb-6">
       <h1 className="text-2xl font-semibold tracking-tight">{active.label}</h1>
-      <p className="mt-1 text-sm text-muted-foreground">{active.desc}</p>
     </div>
   )
 }

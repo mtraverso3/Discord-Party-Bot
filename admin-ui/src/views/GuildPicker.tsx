@@ -4,8 +4,7 @@ import { api } from '../api'
 import { useLoad } from '../lib/useLoad'
 import type { GuildInfo } from '../types'
 import { GuildIcon } from '../components/brand'
-import { EmptyState, Mono } from '../components/common'
-import { Badge } from '../components/ui/badge'
+import { EmptyState } from '../components/common'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { Input } from '../components/ui/input'
@@ -49,11 +48,8 @@ export function GuildPicker() {
             >
               <GuildIcon guild={g} className="size-10 text-sm" />
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="truncate text-sm font-semibold">{g.name}</span>
-                  {g.id === last && <Badge variant="primary">Last used</Badge>}
-                </div>
-                <Mono>{g.id}</Mono>
+                <div className="truncate text-sm font-semibold" title={'Server ID ' + g.id}>{g.name}</div>
+                {g.id === last && <div className="text-xs text-muted-foreground">Last used</div>}
               </div>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
             </a>

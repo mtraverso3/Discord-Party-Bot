@@ -1,12 +1,11 @@
-import { ChevronRight, CircleDot, Gamepad2, Hourglass, Plus, Swords, Timer, Users as UsersIcon } from 'lucide-react'
+import { ChevronRight, Plus, Swords } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { api } from '../api'
 import { useLoad } from '../lib/useLoad'
 import { useGuildData } from '../lib/guildData'
 import { deadlineOf, fmtAbs, relTime } from '../lib/time'
 import type { GuildSettings, Party } from '../types'
-import { EmptyState, ErrorNote, Mono } from '../components/common'
-import { Badge } from '../components/ui/badge'
+import { EmptyState, ErrorNote } from '../components/common'
 import { Button } from '../components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
 import { Progress } from '../components/ui/progress'
@@ -42,8 +41,7 @@ export function Dashboard() {
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
           <Card className="lg:col-span-3">
             <CardHeader>
-              <CardTitle>Top active parties</CardTitle>
-              <CardDescription>Busiest rosters right now.</CardDescription>
+              <CardTitle>Busiest parties</CardTitle>
               <CardAction>
                 <Button variant="ghost" size="sm" asChild><a href="#/parties">View all<ChevronRight /></a></Button>
               </CardAction>
@@ -53,14 +51,12 @@ export function Dashboard() {
           <Card className="lg:col-span-2">
             <CardHeader>
               <CardTitle>Next auto-disbands</CardTitle>
-              <CardDescription>Idle parties are swept on a schedule.</CardDescription>
             </CardHeader>
             <CardContent><DisbandsSoon parties={parties} /></CardContent>
           </Card>
           <Card className="lg:col-span-5">
             <CardHeader>
               <CardTitle>By game</CardTitle>
-              <CardDescription>Where players are right now.</CardDescription>
             </CardHeader>
             <CardContent><ByGame parties={parties} /></CardContent>
           </Card>
@@ -84,14 +80,11 @@ function DashboardSkeleton() {
   )
 }
 
-function StatCard({ label, value, icon, footer }: { label: string; value: ReactNode; icon: ReactNode; footer?: ReactNode }) {
+function StatCard({ label, value, footer }: { label: string; value: ReactNode; footer?: ReactNode }) {
   return (
-    <Card className="gap-3 py-5">
+    <Card className="gap-2 py-5">
       <CardHeader className="px-5">
-        <CardDescription className="flex items-center gap-2 text-xs font-medium tracking-wide uppercase">{label}</CardDescription>
-        <CardAction>
-          <div className="rounded-md bg-primary/10 p-1.5 text-primary [&_svg]:size-4">{icon}</div>
-        </CardAction>
+        <CardDescription>{label}</CardDescription>
         <CardTitle className="text-3xl font-semibold tracking-tight tabular-nums">{value}</CardTitle>
       </CardHeader>
       {footer && <CardContent className="px-5 text-xs text-muted-foreground">{footer}</CardContent>}
@@ -106,48 +99,28 @@ function Stats({ parties, settings }: { parties: Party[]; settings: GuildSetting
   const open = parties.filter(p => !p.isClosed && p.members.length < p.maxSize).length
   const full = parties.filter(p => !p.isClosed && p.members.length >= p.maxSize).length
   const closed = parties.filter(p => p.isClosed).length
-  const total = parties.length || 1
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <StatCard
         label="Active parties"
-        icon={<Swords />}
         value={<>{parties.length}<span className="text-lg font-normal text-muted-foreground"> / {settings.maxParties}</span></>}
         footer={<Progress value={Math.min(100, (parties.length / Math.max(1, settings.maxParties)) * 100)} className="h-1.5" />}
       />
       <StatCard
         label="Players in parties"
-        icon={<UsersIcon />}
         value={members}
-        footer={seats > 0 ? `${Math.round((members / seats) * 100)}% of ${seats} seats filled` : 'No open seats'}
+        footer={seats > 0 ? `${Math.round((members / seats) * 100)}% of ${seats} seats filled` : 'No seats yet'}
       />
       <StatCard
         label="Waiting in queues"
-        icon={<Hourglass />}
         value={queued}
         footer={queued > 0 ? `Across ${plural(parties.filter(p => p.queue.length > 0).length, 'party', 'parties')}` : 'Nobody waiting'}
       />
       <StatCard
-        label="Party status"
-        icon={<CircleDot />}
-        value={<span className="flex items-baseline gap-3 text-2xl">
-          <span className="text-success">{open}</span>
-          <span className="text-warning">{full}</span>
-          <span className="text-destructive">{closed}</span>
-        </span>}
-        footer={
-          <div className="space-y-2">
-            <div className="flex h-1.5 overflow-hidden rounded-full bg-muted">
-              <div className="bg-success" style={{ width: `${(open / total) * 100}%` }} />
-              <div className="bg-warning" style={{ width: `${(full / total) * 100}%` }} />
-              <div className="bg-destructive" style={{ width: `${(closed / total) * 100}%` }} />
-            </div>
-            <div className="flex gap-3">
-              <span>Open</span><span>Full</span><span>Closed</span>
-            </div>
-          </div>
-        }
+        label="Open to join"
+        value={open}
+        footer={[full && `${full} full`, closed && `${closed} closed`].filter(Boolean).join(' · ') || 'Every party has room'}
       />
     </div>
   )
@@ -168,7 +141,6 @@ function ByGame({ parties }: { parties: Party[] }) {
       {rows.map(([g, n]) => (
         <div key={g} className="space-y-1.5">
           <div className="flex items-center gap-2 text-sm">
-            <Gamepad2 className="size-3.5 text-muted-foreground" />
             <span className="min-w-0 flex-1 truncate font-medium">{g}</span>
             <span className="text-xs text-muted-foreground tabular-nums">
               {n.parties} {n.parties === 1 ? 'party' : 'parties'} · {n.members} {n.members === 1 ? 'player' : 'players'}
@@ -196,7 +168,6 @@ function TopActive({ parties }: { parties: Party[] }) {
             <Progress
               value={p.maxSize > 0 ? Math.min(100, (p.members.length / p.maxSize) * 100) : 0}
               className="h-1.5"
-              indicatorClassName={p.members.length >= p.maxSize ? 'bg-warning' : undefined}
             />
             <span className="w-10 text-right text-xs text-muted-foreground tabular-nums">{p.members.length}/{p.maxSize}</span>
           </div>
@@ -218,23 +189,20 @@ function DisbandsSoon({ parties }: { parties: Party[] }) {
         const left = deadline - now
         return (
           <PartyRow key={p.id} p={p}>
-            <Badge
-              variant={left <= 0 ? 'destructive' : left < 30 * 60_000 ? 'warning' : 'outline'}
-              className="shrink-0 tabular-nums"
+            <span
+              className={cn(
+                'shrink-0 text-xs tabular-nums',
+                left <= 0 ? 'font-medium text-destructive' : left < 30 * 60_000 ? 'font-medium text-warning' : 'text-muted-foreground',
+              )}
               title={fmtAbs(deadline)}
             >
-              <Timer />
               {left > 0 ? 'in ' + relTime(left) : 'overdue'}
-            </Badge>
+            </span>
           </PartyRow>
         )
       })}
     </div>
   )
-}
-
-function statusTone(p: Party): string {
-  return p.isClosed ? 'bg-destructive' : p.members.length >= p.maxSize ? 'bg-warning' : 'bg-success'
 }
 
 /** A party list row that links to the party's detail page in the Parties tab. */
@@ -244,13 +212,10 @@ function PartyRow({ p, children }: { p: Party; children: ReactNode }) {
       href={`#/parties/${encodeURIComponent(p.id)}`}
       className="group flex items-center gap-3 rounded-md px-2 py-2.5 transition-colors hover:bg-accent/50"
     >
-      <span className={cn('size-2 shrink-0 rounded-full', statusTone(p))} />
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-medium">{p.name}</div>
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span className="truncate">{p.game}</span>
-          <span>·</span>
-          <Mono className="truncate">{p.id}</Mono>
+          <span className="truncate">{p.game}{p.isClosed ? ' · Closed' : p.ownerId === '' ? ' · Unclaimed' : ''}</span>
         </div>
       </div>
       {children}
