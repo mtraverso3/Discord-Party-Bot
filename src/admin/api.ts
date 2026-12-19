@@ -4,9 +4,10 @@ import { repostPartyEmbed, tryMarkDisbanded, trySyncEmbed } from '../lib/party'
 import * as parties from '../store/parties'
 import { IGN_MAX, getIgnMap, getUserIgn, getUserProfile, saveUserIgn } from '../store/profiles'
 import { MAX_ENABLED_GAMES } from '../lib/games'
+import { enabledGames, getGuildSettings, isKnownGame, sanitizeSettings, saveGuildSettings } from '../store/settings'
 import {
-  CLAIM_POLICIES, HOST_POLICIES, enabledGames, getGuildSettings, isKnownGame, sanitizeSettings, saveGuildSettings,
-} from '../store/settings'
+  CLAIM_POLICIES, HOST_POLICIES, applyLegacyAccessSettings, getGuildPermissions, legacyAccessSettings,
+} from '../store/permissions'
 import { createTemplate, deleteTemplate, getTemplate, getTemplates, updateTemplate } from '../store/templates'
 import { appendAudit, getAudit } from '../store/audit'
 import { addAdmin, getAdminDisplayName, isAdmin, listAdmins, removeAdmin } from '../store/adminAuth'
@@ -154,8 +155,8 @@ export async function handleAdminApi(req: Request, env: AppBindings, url: URL, e
     if (path === '/members/avatars' && method === 'GET') return await memberAvatars(env, guildId!, url.searchParams.get('ids'))
     if (path === '/members' && method === 'GET') return await searchMembers(env, guildId!, url.searchParams.get('q'))
     if (path === '/clear' && method === 'POST') return await clearAllParties(env, guildId!)
-    if (path === '/settings' && method === 'GET') return json(await getGuildSettings(env.DB, guildId!))
-    if (path === '/settings' && method === 'PATCH') return await patchSettings(env, guildId!, body)
+    if (path === '/settings' && method === 'GET') return json(await settingsView(env, guildId!))
+    if (path === '/settings' && method === 'PATCH') return await patchSettings(env, guildId!, body, email || identity.userId || null)
     if (path === '/templates' && method === 'GET') return json(await getTemplates(env.DB, guildId!))
     if (path === '/templates' && method === 'POST') return await createTemplateRoute(env, guildId!, body)
 
@@ -241,7 +242,21 @@ export async function handleAdminApi(req: Request, env: AppBindings, url: URL, e
 
 // ── Handlers ────────────────────────────────────────────────────────────────
 
-async function patchSettings(env: AppBindings, guildId: string, body: any): Promise<Response> {
+/**
+ * Limits and games, plus who may bump, invite, claim and use /party host.
+ * The last four now live in the permission tables (src/lib/permissions.ts);
+ * the Settings page still edits them as plain fields.
+ */
+async function settingsView(env: AppBindings, guildId: string) {
+  const [settings, perms] = await Promise.all([getGuildSettings(env.DB, guildId), getGuildPermissions(env.DB, guildId)])
+  return { ...settings, ...legacyAccessSettings(perms) }
+}
+
+const ID_LIST_MAX = 50
+const idList = (v: unknown[]) =>
+  [...new Set(v.filter((id): id is string => typeof id === 'string' && /^\d{5,25}$/.test(id)))].slice(0, ID_LIST_MAX)
+
+async function patchSettings(env: AppBindings, guildId: string, body: any, actor: string | null): Promise<Response> {
   const current = await getGuildSettings(env.DB, guildId)
 
   if (body.maxParties != null) {
@@ -280,7 +295,13 @@ async function patchSettings(env: AppBindings, guildId: string, body: any): Prom
     return json({ error: `At most ${MAX_ENABLED_GAMES} games can be enabled at once (Discord's limit) — switch some off first` }, 400)
   }
   await saveGuildSettings(env.DB, guildId, settings)
-  return json(settings)
+  await applyLegacyAccessSettings(env.DB, guildId, {
+    ...(body.partyBumpers != null && { partyBumpers: idList(body.partyBumpers) }),
+    ...(body.clientInviters != null && { clientInviters: idList(body.clientInviters) }),
+    ...(body.claimPolicy != null && { claimPolicy: body.claimPolicy }),
+    ...(body.hostPolicy != null && { hostPolicy: body.hostPolicy }),
+  }, actor)
+  return json(await settingsView(env, guildId))
 }
 
 // ── Party history ─────────────────────────────────────────────────────────────

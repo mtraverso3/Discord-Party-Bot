@@ -6,6 +6,7 @@ import { consumeLinkCode, createClientToken, deleteClientToken, resolveClientTok
 import { activeSessionId } from '../store/history'
 import { reportGame, resolveEndedGame } from '../store/games'
 import { gameAllowed, getGuildSettings, isKnownGame } from '../store/settings'
+import { actorFromUser, can } from '../lib/permissions'
 import { trySyncEmbed } from '../lib/party'
 import { clientIp, rateLimited } from '../lib/rate-limit'
 import { getGuildMember, getMemberAvatarUrl } from '../lib/discord'
@@ -157,9 +158,8 @@ async function session(req: Request, env: AppBindings): Promise<Response> {
       }
     }
     if (data && data.members.some(m => m.userId === rec.userId)) {
-      const settings = await getGuildSettings(env.DB, rec.guildId)
       const isOwner = data.ownerId === rec.userId
-      canInvite = isOwner || settings.clientInviters.includes(rec.userId)
+      canInvite = isOwner || await can(env, rec.guildId, actorFromUser(rec.userId), 'client.invite')
       // Queued users are already public in the Discord embed, so every member
       // sees them here; only the owner gets an approve button for them.
       const roster = [...data.members, ...data.queue]

@@ -105,9 +105,10 @@ client, where there is no interaction to read permissions from.
 | `/party rules revoke member reason` | Manage Roles | Removes approval and requires a fresh quiz. Increases the lifetime revocation count when an active approval is revoked. |
 | `/party rules reset member reason` | Manage Roles | Removes approval and requires a fresh quiz without increasing the disciplinary count. |
 
-Discord does not enforce permissions on subcommands, so the Manage Roles
-requirement is checked by the bot when the command runs. Administrator counts
-as Manage Roles. Every reply is private to whoever ran it.
+Discord does not enforce permissions on subcommands, so the bot checks its
+own **Moderate rules check** permission when the command runs. By default that
+is members with Manage Roles; Administrators and the server's dashboard admins
+always have it. Every reply is private to whoever ran it.
 
 ## Moderation
 

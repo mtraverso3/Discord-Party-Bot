@@ -4,12 +4,13 @@ import { approveManually, getMember, getRulesConfig, getRulesGate, hasPublishedR
 import { makeLabel, makeModal, makeTextInput, type AutocompleteContext, type CommandContext, type ModalContext } from 'discord-hono'
 import type { AppBindings, AppEnv, PartyData } from '../types'
 import {
-  canModerateRules, createPartyAndEmbed, extractMemberInfo, extractResolvedUser, isGuildAdmin, isPartyHost,
+  createPartyAndEmbed, extractMemberInfo, extractResolvedUser,
   repostPartyEmbed, tryMarkDisbanded, trySyncEmbed,
 } from '../lib/party'
 import * as parties from '../store/parties'
 import { IGN_MAX, getIgnMap, getUserIgn, saveUserIgn } from '../store/profiles'
-import { canBump, enabledGames, gameAllowed, getGuildSettings, guildGames } from '../store/settings'
+import { enabledGames, gameAllowed, getGuildSettings, guildGames } from '../store/settings'
+import { actorFromInteraction, can } from '../lib/permissions'
 import { resolveGameName } from '../lib/games'
 import { generateLinkCode, writeLinkCode } from '../store/clientAuth'
 import { generateAdminToken, isAdmin, writeAdminLinkToken } from '../store/adminAuth'
@@ -128,7 +129,7 @@ async function openCreateModal(c: CommandContext<AppEnv>) {
     parties.getUserPartyId(c.env.DB, guildId, userId),
     parties.countParties(c.env.DB, guildId),
     getGuildSettings(c.env.DB, guildId),
-    unclaimed ? isPartyHost(c.env, c.interaction, guildId, userId) : false,
+    unclaimed ? can(c.env, guildId, actorFromInteraction(c.interaction), 'party.host') : false,
   ])
 
   if (unclaimed && !host) {
@@ -166,7 +167,7 @@ function ownerOnly(party: PartyData | undefined, action: string): string {
     : `Only the party owner can ${action}.`
 }
 
-const UNCLAIMED_HOSTS_ONLY = 'Only hosts can post unclaimed parties: dashboard admins and members with **Manage Server**.'
+const UNCLAIMED_HOSTS_ONLY = 'You need the **Host parties** permission on this server to post unclaimed parties.'
 
 export async function handleCreateModal(c: ModalContext<AppEnv>) {
   return c.flags('EPHEMERAL').resDefer(async (c) => {
@@ -200,7 +201,7 @@ async function createFromModal(
       parties.getUserPartyId(env.DB, guildId, userId),
       parties.countParties(env.DB, guildId),
       getGuildSettings(env.DB, guildId),
-      unclaimed ? isPartyHost(env, interaction, guildId, userId) : false,
+      unclaimed ? can(env, guildId, actorFromInteraction(interaction), 'party.host') : false,
     ])
     if (unclaimed && !host) return reply(UNCLAIMED_HOSTS_ONLY)
     if (existingPartyId && !unclaimed) return reply(`You're already in party \`${existingPartyId}\`. Leave it or disband it first.`)
@@ -713,9 +714,12 @@ async function bump(c: CommandContext<AppEnv>, guildId: string, channelId: strin
 
   const party = await parties.getParty(c.env.DB, guildId, partyId)
   if (!party) return c.followup({ content: 'Party not found.', flags: 64 })
-  const settings = await getGuildSettings(c.env.DB, guildId)
-  if (!canBump(settings, party, userId)) {
-    return c.followup({ content: 'Only the party owner or a designated bumper can bump the party.', flags: 64 })
+  // The owner can always bump; an unclaimed party has nobody to, so any
+  // member may (we only get here for a party the user is in).
+  const mayBump = party.ownerId === userId || parties.isUnclaimed(party)
+    || await can(c.env, guildId, actorFromInteraction(c.interaction), 'party.bump')
+  if (!mayBump) {
+    return c.followup({ content: 'Only the party owner, or someone with the **Bump parties** permission, can bump the party.', flags: 64 })
   }
 
   // A bump that lost the race to a simultaneous one posted nothing — the
@@ -753,15 +757,18 @@ async function rulesQuiz(c: CommandContext<AppEnv>, guildId: string, userId: str
   return c.followup(await beginQuiz(c.env, guildId, userId))
 }
 
-/** Shared guard: Discord does not enforce Manage Roles on a subcommand for us. */
-function requireModerator(c: CommandContext<AppEnv>): boolean {
-  return canModerateRules(c.interaction)
+/**
+ * Shared guard. Discord ignores default_member_permissions on subcommands, so
+ * this is enforced here rather than declared in the command definition.
+ */
+function requireModerator(c: CommandContext<AppEnv>): Promise<boolean> {
+  return can(c.env, c.interaction.guild_id!, actorFromInteraction(c.interaction), 'rules.moderate')
 }
 
-const NO_PERMISSION = 'You need the **Manage Roles** permission to use this.'
+const NO_PERMISSION = 'You need the **Moderate rules check** permission on this server to use this.'
 
 async function rulesPost(c: CommandContext<AppEnv>, guildId: string) {
-  if (!requireModerator(c)) return c.followup({ content: NO_PERMISSION, flags: 64 })
+  if (!(await requireModerator(c))) return c.followup({ content: NO_PERMISSION, flags: 64 })
 
   const gate = await getRulesGate(c.env.DB, guildId)
   if (!gate?.enabled) {
@@ -783,7 +790,7 @@ async function rulesPost(c: CommandContext<AppEnv>, guildId: string) {
 }
 
 async function rulesApprove(c: CommandContext<AppEnv>, guildId: string, opts: Record<string, any>) {
-  if (!requireModerator(c)) return c.followup({ content: NO_PERMISSION, flags: 64 })
+  if (!(await requireModerator(c))) return c.followup({ content: NO_PERMISSION, flags: 64 })
 
   const gate = await getRulesGate(c.env.DB, guildId)
   if (!gate?.enabled) {
@@ -808,7 +815,7 @@ async function rulesApprove(c: CommandContext<AppEnv>, guildId: string, opts: Re
 }
 
 async function rulesHistory(c: CommandContext<AppEnv>, guildId: string, opts: Record<string, any>) {
-  if (!requireModerator(c)) return c.followup({ content: NO_PERMISSION, flags: 64 })
+  if (!(await requireModerator(c))) return c.followup({ content: NO_PERMISSION, flags: 64 })
 
   const targetId = opts['member'] as string
   const [member, history] = await Promise.all([
@@ -836,7 +843,7 @@ async function rulesHistory(c: CommandContext<AppEnv>, guildId: string, opts: Re
 async function rulesChange(
   c: CommandContext<AppEnv>, guildId: string, opts: Record<string, any>, disciplinary: boolean,
 ) {
-  if (!requireModerator(c)) return c.followup({ content: NO_PERMISSION, flags: 64 })
+  if (!(await requireModerator(c))) return c.followup({ content: NO_PERMISSION, flags: 64 })
 
   const targetId = opts['member'] as string
   const reason = ((opts['reason'] as string) ?? '').trim().slice(0, 500)
@@ -903,7 +910,7 @@ async function adminLink(c: CommandContext<AppEnv>, guildId: string, userId: str
 // ── /party clear (admin) ──────────────────────────────────────────────────────
 
 async function clearAll(c: CommandContext<AppEnv>, guildId: string) {
-  if (!isGuildAdmin(c.interaction)) {
+  if (!(await can(c.env, guildId, actorFromInteraction(c.interaction), 'party.clear'))) {
     return c.followup({ content: 'Only server admins can clear all parties.', flags: 64 })
   }
 

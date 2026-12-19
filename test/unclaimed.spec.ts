@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as parties from '../src/store/parties'
 import * as history from '../src/store/history'
-import { canBump, canClaim, getGuildSettings, saveGuildSettings, SETTINGS_DEFAULTS } from '../src/store/settings'
+import { setGuildPermission } from '../src/store/permissions'
 import { buildPartyComponents, buildPartyEmbed } from '../src/lib/embeds'
 import { handleClaimButton, handleHandoffSelect } from '../src/components/buttons'
 import { parseCreateModalValue } from '../src/lib/modal'
@@ -145,33 +145,6 @@ describe('unclaimed parties in the store', () => {
   })
 })
 
-describe('claim policy', () => {
-  const party = { members: [{ userId: A }], queue: [{ userId: B }] }
-  const withPolicy = (claimPolicy: 'anyone' | 'members' | 'hosts') => ({ ...SETTINGS_DEFAULTS, claimPolicy })
-
-  it('defaults to anyone', async () => {
-    expect((await getGuildSettings(env.DB, guild())).claimPolicy).toBe('anyone')
-    expect(canClaim(withPolicy('anyone'), party, C, false)).toBe(true)
-  })
-
-  it('members: people in the party (members or queued), and hosts', () => {
-    expect(canClaim(withPolicy('members'), party, A, false)).toBe(true)
-    expect(canClaim(withPolicy('members'), party, B, false)).toBe(true)
-    expect(canClaim(withPolicy('members'), party, C, false)).toBe(false)
-    expect(canClaim(withPolicy('members'), party, C, true)).toBe(true)
-  })
-
-  it('hosts: hosts only', () => {
-    expect(canClaim(withPolicy('hosts'), party, A, false)).toBe(false)
-    expect(canClaim(withPolicy('hosts'), party, C, true)).toBe(true)
-  })
-
-  it('any member may bump an unclaimed party', () => {
-    expect(canBump(SETTINGS_DEFAULTS, { ownerId: '' }, A)).toBe(true)
-    expect(canBump(SETTINGS_DEFAULTS, { ownerId: B }, A)).toBe(false)
-  })
-})
-
 describe('unclaimed embed', () => {
   it('says nobody is hosting, and offers a Claim button until claimed', async () => {
     const g = guild()
@@ -249,7 +222,7 @@ describe('Claim button and hand-off picker', () => {
 
   it('follows the server claim policy, with hosts always allowed', async () => {
     const g = guild()
-    await saveGuildSettings(env.DB, g, { ...SETTINGS_DEFAULTS, claimPolicy: 'hosts' })
+    await setGuildPermission(env.DB, g, 'party.claim', { audience: 'granted', grants: [] }, null)
     await withEmbed(g, 3, [A])
 
     const refused = context(g, A, 'UNC001')
@@ -264,7 +237,7 @@ describe('Claim button and hand-off picker', () => {
 
   it('counts dashboard admins as hosts', async () => {
     const g = guild()
-    await saveGuildSettings(env.DB, g, { ...SETTINGS_DEFAULTS, claimPolicy: 'hosts' })
+    await setGuildPermission(env.DB, g, 'party.claim', { audience: 'granted', grants: [] }, null)
     await addAdmin(env.DB, { guildId: g, userId: C, displayName: '', addedBy: null })
     await withEmbed(g)
     const { c } = context(g, C, 'UNC001')

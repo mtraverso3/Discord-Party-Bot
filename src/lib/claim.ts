@@ -1,9 +1,9 @@
 import type { APIActionRowComponent, APIStringSelectComponent } from 'discord-api-types/v10'
 import type { AppBindings, PartyData } from '../types'
 import * as parties from '../store/parties'
-import { canClaim, getGuildSettings } from '../store/settings'
+import { actorFromInteraction, can, permissionsFor } from './permissions'
 import { getUserIgn } from '../store/profiles'
-import { isPartyHost, trySyncEmbed } from './party'
+import { trySyncEmbed } from './party'
 import { rulesAccess } from './rules'
 
 // Claiming an unclaimed party, shared by the Claim button and /party claim.
@@ -27,19 +27,19 @@ export async function claimFromInteraction(
   user: { userId: string; username: string; displayName: string },
 ): Promise<ClaimReply> {
   const guildId = interaction.guild_id as string
-  const [party, settings] = await Promise.all([
+  const [party, perms] = await Promise.all([
     parties.getParty(env.DB, guildId, partyId),
-    getGuildSettings(env.DB, guildId),
+    permissionsFor(env, guildId, actorFromInteraction(interaction)),
   ])
   if (!party) return { content: 'This party no longer exists.' }
   if (!parties.isUnclaimed(party)) {
     return { content: party.ownerId === user.userId ? "You're already hosting this party." : 'This party already has a host.' }
   }
 
-  const host = await isPartyHost(env, interaction, guildId, user.userId)
-  if (!canClaim(settings, party, user.userId, host)) {
+  const isPartyMember = party.members.some(m => m.userId === user.userId) || party.queue.some(q => q.userId === user.userId)
+  if (!(await perms.can('party.claim', { isPartyMember }))) {
     return {
-      content: settings.claimPolicy === 'members'
+      content: perms.state('party.claim').audience === 'members'
         ? 'Only hosts and people in this party can claim it. Join it first.'
         : 'Only hosts can claim parties on this server.',
     }
@@ -56,7 +56,7 @@ export async function claimFromInteraction(
   }
   if (result.status === 'full') {
     const data = result.data ?? party
-    if (host && data.members.length > 0) return handoffPicker(data)
+    if (data.members.length > 0 && await perms.can('party.host')) return handoffPicker(data)
     return { content: `**${data.name}** is full, so you can't claim it from outside. Someone already in it can.` }
   }
 
@@ -77,7 +77,7 @@ export async function handOffFromInteraction(
   env: AppBindings, interaction: any, partyId: string, actorId: string, toUserId: string,
 ): Promise<string> {
   const guildId = interaction.guild_id as string
-  if (!(await isPartyHost(env, interaction, guildId, actorId))) {
+  if (!(await can(env, guildId, actorFromInteraction(interaction), 'party.host'))) {
     return 'Only hosts can hand a party to someone else.'
   }
   const party = await parties.getParty(env.DB, guildId, partyId)

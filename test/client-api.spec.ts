@@ -7,6 +7,7 @@ import { closeParty, createParty, joinParty } from '../src/store/parties'
 import { saveUserIgn } from '../src/store/profiles'
 import { MAX_GAMES_PER_SESSION } from '../src/store/games'
 import { saveGuildSettings, SETTINGS_DEFAULTS } from '../src/store/settings'
+import { setGuildPermission } from '../src/store/permissions'
 
 const OWNER = '100000000000000001'
 const MEMBER = '100000000000000002'
@@ -110,7 +111,7 @@ describe('client session', () => {
     expect(mBody.party.isOwner).toBe(false)
     expect(mBody.canInvite).toBe(false)
 
-    await saveGuildSettings(env.DB, 'g2', { ...SETTINGS_DEFAULTS, clientInviters: [MEMBER] })
+    await setGuildPermission(env.DB, 'g2', 'client.invite', { audience: 'granted', grants: [{ type: 'user', id: MEMBER }] }, null)
     mBody = await (await req('GET', '/client/session', { token: memberToken })).json() as any
     expect(mBody.canInvite).toBe(true)
   })
