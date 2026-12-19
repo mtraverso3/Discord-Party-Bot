@@ -18,7 +18,7 @@ import { checkFollowups } from '../lib/followup'
 import { buildHelpComponents, buildHelpEmbed, buildPartyEmbed } from '../lib/embeds'
 import { buildCreateModalJSON, buildEditModalJSON, parseCreateModalValue, parseEditModalValue, readModalFields, type ModalFields } from '../lib/modal'
 import { claimFromInteraction } from '../lib/claim'
-import { hostTemplateChoices, openHostModal } from './host'
+import { hostParty, hostTemplateChoices } from './host'
 import { log } from '../lib/telemetry'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -60,7 +60,6 @@ export async function handleParty(c: CommandContext<AppEnv>) {
   if (peek.name === 'create')  return await openCreateModal(c)
   if (peek.name === 'edit')    return await openEditModal(c)
   if (peek.name === 'banlist') return await openBanlistModal(c)
-  if (peek.name === 'host')    return await openHostModal(c, peek.opts['template'])
 
   return c.flags('EPHEMERAL').resDefer(async (c) => {
     const { name, opts } = sub(c)
@@ -76,6 +75,7 @@ export async function handleParty(c: CommandContext<AppEnv>) {
         case 'leave':   return await leave(c, guildId, userId)
         case 'info':    return await info(c, guildId, userId, opts)
         case 'list':    return await list(c, guildId)
+        case 'host':    return await hostParty(c, guildId, opts['template'])
         case 'claim':   return await claim(c, guildId, userId, username, displayName, opts)
         case 'ign':     return await ign(c, guildId, userId, opts)
         case 'close':   return await closeParty(c, guildId, userId)

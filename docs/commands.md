@@ -44,24 +44,19 @@ so you can post several.
 
 ## Starting from a template
 
-`/party host` is the quickest way for a host to put up a lobby. It starts one of
-the server's templates (made in the dashboard under **Templates**): the default
-template, or the only one, if no `template:` is given. `template:` autocompletes
-the server's templates.
+`/party host` puts up a party in one step, with no form. It posts the server's
+default template (made in the dashboard under **Templates**), or the only
+template if there's just one. `template:` picks another and autocompletes the
+server's templates.
 
-A short form opens, filled in from the template:
-
-- **Name** and **Description**. `{host}` in the template's title becomes your
-  name, e.g. `{host}'s customs`.
-- **Who runs it?** **Nobody yet** posts it [unclaimed](#unclaimed-parties) for
-  the players to claim; **Me** makes you the owner and puts you in it. The
-  template picks which one is preselected.
-- **Voice channel**, preset from the template. Optional.
-
-Submitting posts the party in the template's channel, or where you ran the
-command if the template doesn't set one, with the template's game, cap, banlist
-and rules check. Your confirmation is private, like every other `/party` reply.
-Hosts are dashboard admins and members with **Manage Server**.
+Everything comes from the template: name, description, game, cap, voice
+channel, banlist and rules check. `{host}` in the template's title becomes your
+name, e.g. `{host}'s customs`. If the template is set to start unclaimed, the
+party goes up with no owner for the players to [claim](#unclaimed-parties);
+otherwise you own it and are in it. It's posted in the template's channel, or
+where you ran the command if the template doesn't set one. Your confirmation is
+private, like every other `/party` reply. Hosts are dashboard admins and
+members with **Manage Server**.
 
 ## Owner commands
 
