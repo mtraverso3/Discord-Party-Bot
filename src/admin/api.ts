@@ -14,13 +14,14 @@ import { addAdmin, getAdminDisplayName, isAdmin, listAdmins, removeAdmin } from 
 import * as history from '../store/history'
 import * as games from '../store/games'
 import * as notes from '../store/notes'
-import { getBotGuilds, getGuildChannels, getGuildMember, getMemberAvatarUrl, getMemberDisplayName, getUserById, getUserVoiceChannel, searchGuildMembers } from '../lib/discord'
+import { getBotGuilds, getGuildChannels, getGuildMember, getMemberAvatarUrl, getUserById, getUserVoiceChannel, searchGuildMembers } from '../lib/discord'
 import { handleRulesAdmin } from './rules'
 import { checkGuildChannels } from './channels'
 import { spawnParty } from '../lib/spawn'
 import { clientIp, rateLimited } from '../lib/rate-limit'
 import { maintenanceResponse } from '../lib/maintenance'
 import { getAugmentTextJson } from '../lib/augment-text'
+import { resolveNames } from '../lib/names'
 import { log, routeOf } from '../lib/telemetry'
 
 function json(body: unknown, status = 200): Response {
@@ -417,22 +418,12 @@ async function searchMembers(env: AppBindings, guildId: string, q: string | null
 }
 
 /**
- * Resolve a batch of user IDs to display names for the settings allowlists.
- * Prefers the guild nickname/name; falls back to the global username so members
- * who have left the guild still show a name rather than a bare ID. Runs in small
- * concurrent batches to stay clear of Discord's rate limits.
+ * Resolve a batch of user IDs to display names, for labels such as the audit
+ * log's. Names the bot already recorded come from D1; the rest from Discord.
  */
 async function resolveMembers(env: AppBindings, guildId: string, idsParam: string | null): Promise<Response> {
   const ids = [...new Set((idsParam ?? '').split(',').map(s => s.trim()).filter(Boolean))].slice(0, 100)
-  const names: Record<string, string> = {}
-  const BATCH = 5
-  for (let i = 0; i < ids.length; i += BATCH) {
-    await Promise.all(ids.slice(i, i + BATCH).map(async id => {
-      const name = await getMemberDisplayName(env.DISCORD_BOT_TOKEN, guildId, id)
-      if (name) names[id] = name
-    }))
-  }
-  return json(names)
+  return json(await resolveNames(env, guildId, ids))
 }
 
 /**
