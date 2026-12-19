@@ -2,7 +2,7 @@ import {
   Check, ChevronsUpDown, FileStack, History as HistoryIcon, LayoutDashboard, LogOut, Monitor, Moon,
   ScrollText, Server, Settings as SettingsIcon, ShieldCheck, ShieldUser, Sun, Swords, UserSearch,
 } from 'lucide-react'
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, Suspense, lazy, useEffect, useState, type ReactNode } from 'react'
 import { api, guildId, onSessionExpired } from './api'
 import type { GuildInfo } from './types'
 import { ToastProvider } from './components/Toast'
@@ -25,14 +25,16 @@ import { BrandMark, GuildIcon } from './components/brand'
 import { GuildDataProvider } from './lib/guildData'
 import { GuildPicker } from './views/GuildPicker'
 import { Dashboard } from './views/Dashboard'
-import { Parties } from './views/Parties'
-import { Templates } from './views/Templates'
-import { Users } from './views/Users'
-import { History } from './views/History'
-import { Audit } from './views/Audit'
-import { Permissions } from './views/Permissions'
-import { Settings } from './views/Settings'
-import { Rules } from './views/Rules'
+
+// Each page loads on first visit, so the first screen doesn't wait for all of them.
+const Parties = lazy(() => import('./views/Parties').then(m => ({ default: m.Parties })))
+const Templates = lazy(() => import('./views/Templates').then(m => ({ default: m.Templates })))
+const Users = lazy(() => import('./views/Users').then(m => ({ default: m.Users })))
+const History = lazy(() => import('./views/History').then(m => ({ default: m.History })))
+const Audit = lazy(() => import('./views/Audit').then(m => ({ default: m.Audit })))
+const Permissions = lazy(() => import('./views/Permissions').then(m => ({ default: m.Permissions })))
+const Settings = lazy(() => import('./views/Settings').then(m => ({ default: m.Settings })))
+const Rules = lazy(() => import('./views/Rules').then(m => ({ default: m.Rules })))
 
 type Theme = 'light' | 'dark'
 
@@ -415,5 +417,5 @@ function TabView({ tab, superAdmin }: { tab: string; superAdmin: boolean }) {
       default: return <Dashboard />
     }
   })()
-  return <Fragment key={tab}>{view}</Fragment>
+  return <Suspense fallback={null}><Fragment key={tab}>{view}</Fragment></Suspense>
 }
