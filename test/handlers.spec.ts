@@ -64,18 +64,16 @@ describe('party buttons', () => {
     expect(owner.sent.at(-1).content).toContain('disband')
   })
 
-  it('Away toggles the away marker for members only', async () => {
+  it('the retired away button on old messages says it was removed', async () => {
     const g = guild()
     await makeParty(g)
-    const away = context(g, OWNER, 'HND001')
-    await handleAwayButton(away.c)
-    expect((await parties.getParty(env.DB, g, 'HND001'))!.members[0]!.away).toBe(true)
-    await handleAwayButton(away.c)
-    expect((await parties.getParty(env.DB, g, 'HND001'))!.members[0]!.away).toBeUndefined()
+    const old = context(g, OWNER, 'HND001')
+    await handleAwayButton(old.c)
+    expect(old.sent.at(-1).content).toContain('removed')
 
-    const outsider = context(g, OTHER, 'HND001')
-    await handleAwayButton(outsider.c)
-    expect(outsider.sent.at(-1).content).toContain('Join first')
+    const gone = context(g, OTHER, 'NOPE01')
+    await handleAwayButton(gone.c)
+    expect(gone.sent.at(-1).content).toContain('removed')
   })
 
   it('a button for a party that is gone says so', async () => {

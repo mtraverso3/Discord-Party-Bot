@@ -3,7 +3,7 @@ import type {
   ApproveResult, BanList, ClaimResult, CloseResult, DenyResult, DisbandResult, ForceAddResult,
   JoinResult, LeaveResult, MoveQueueResult, OpenResult, PartyData, PartyMember,
   PromoteResult, QueueEntry, RemoveResult, SetBanlistResult, SetIgnResult,
-  ToggleAwayResult, UpdateResult, UserRef,
+  UpdateResult, UserRef,
 } from '../types'
 import * as history from './history'
 
@@ -61,7 +61,6 @@ interface MemberRow {
   username: string
   display_name: string
   ign: string | null
-  away: number
   position: number
   joined_at: number
   queued_at: number | null
@@ -84,7 +83,6 @@ function toParty(row: PartyRow, memberRows: MemberRow[], banRows: BanRow[]): Par
         username: m.username,
         displayName: m.display_name,
         ign: m.ign ?? undefined,
-        ...(m.away ? { away: true } : {}),
         joinedAt: m.joined_at,
       })
     } else {
@@ -752,24 +750,6 @@ export async function setMemberIgn(
   await touchStmt(db, guildId, partyId, Date.now()).run()
   const after = await getParty(db, guildId, partyId)
   return { status: 'updated', data: after ?? undefined }
-}
-
-export async function toggleAway(db: D1Database, guildId: string, partyId: string, userId: string): Promise<ToggleAwayResult> {
-  const res = await db.prepare(`
-    UPDATE party_members SET away = 1 - away
-    WHERE guild_id = ?1 AND party_id = ?2 AND user_id = ?3 AND role = 'member'
-  `).bind(guildId, partyId, userId).run()
-  if (!res.meta.changes) {
-    const party = await getParty(db, guildId, partyId)
-    return party ? { status: 'not_in', data: party, away: false } : { status: 'not_found', away: false }
-  }
-  await touchStmt(db, guildId, partyId, Date.now()).run()
-  const after = await getParty(db, guildId, partyId)
-  return {
-    status: 'toggled',
-    data: after ?? undefined,
-    away: !!after?.members.find(m => m.userId === userId)?.away,
-  }
 }
 
 export async function setBanlist(

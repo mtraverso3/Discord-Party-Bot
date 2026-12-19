@@ -79,33 +79,15 @@ export async function handleQueueButton(c: ComponentContext<AppEnv>) {
   return c.flags('EPHEMERAL').resDefer(async (c) => joinViaButton(checkFollowups(c, 'queue button'), true))
 }
 
-// ── BRB button (party_away;<partyId>) ─────────────────────────────────────────
+// ── Retired away button (party_away;<partyId>) ───────────────────────────────
+// Older party messages still carry it until their embed next syncs.
 
 export async function handleAwayButton(c: ComponentContext<AppEnv>) {
   return c.flags('EPHEMERAL').resDefer(async (c) => {
-    checkFollowups(c, 'brb button')
-    const partyId = c.ref.custom_value ?? ''
-    const guildId = c.interaction.guild_id!
-    const { userId } = extractMemberInfo(c.interaction)
-
-    try {
-      const result = await parties.toggleAway(c.env.DB, guildId, partyId, userId)
-
-      if (result.status === 'not_found') return c.followup({ content: 'This party no longer exists.', flags: 64 })
-      if (result.status === 'not_in') {
-        return c.followup({ content: 'Only party members can mark themselves away. Join first.', flags: 64 })
-      }
-
-      await trySyncEmbed(c.env, result.data)
-
-      const msg = result.away
-        ? "You're marked as away 💤. Press **💤 Away** again when you're back."
-        : "You're no longer marked as away."
-      return c.followup({ content: msg, flags: 64 })
-    } catch (e) {
-      log.error('party button error', { partyId, error: e })
-      return c.followup({ content: rulesErrorMessage(e) ?? 'Something went wrong. Please try again.', flags: 64 })
-    }
+    checkFollowups(c, 'away button')
+    const party = await parties.getParty(c.env.DB, c.interaction.guild_id!, c.ref.custom_value ?? '')
+    if (party) await trySyncEmbed(c.env, party)
+    return c.followup({ content: 'This button has been removed.', flags: 64 })
   })
 }
 

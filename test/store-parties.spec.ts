@@ -290,35 +290,13 @@ describe('update', () => {
   })
 })
 
-describe('setign / toggleaway', () => {
+describe('setign', () => {
   it('updates a member IGN', async () => {
     const { guildId, party } = await makeParty()
     await parties.joinParty(env.DB, guildId, party.id, user('a'))
     const r = await parties.setMemberIgn(env.DB, guildId, party.id, 'a', 'NewName')
     expect(r.status).toBe('updated')
     expect(r.data!.members.find(m => m.userId === 'a')!.ign).toBe('NewName')
-  })
-
-  it('toggles the away marker on and off for members', async () => {
-    const { guildId, party } = await makeParty()
-    await parties.joinParty(env.DB, guildId, party.id, user('a'))
-
-    const on = await parties.toggleAway(env.DB, guildId, party.id, 'a')
-    expect(on.status).toBe('toggled')
-    expect(on.away).toBe(true)
-    expect(on.data!.members.find(m => m.userId === 'a')!.away).toBe(true)
-
-    const off = await parties.toggleAway(env.DB, guildId, party.id, 'a')
-    expect(off.status).toBe('toggled')
-    expect(off.away).toBe(false)
-    expect(off.data!.members.find(m => m.userId === 'a')!.away).toBeUndefined()
-  })
-
-  it('rejects non-members (including queued users)', async () => {
-    const { guildId, party } = await makeParty({ maxSize: 1 })
-    await parties.joinParty(env.DB, guildId, party.id, user('q'))  // party full → queued
-    expect((await parties.toggleAway(env.DB, guildId, party.id, 'q')).status).toBe('not_in')
-    expect((await parties.toggleAway(env.DB, guildId, party.id, 'stranger')).status).toBe('not_in')
   })
 })
 
