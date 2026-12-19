@@ -75,8 +75,8 @@ export function rulesAccess(env: AppBindings): RulesAccess {
       ])
       if (admins.length > 0 && revoked.length > 0) {
         throw new RulesAccessError(
-          'Your approval was revoked, so being an admin no longer gets you in —'
-          + ' take the rules check again with /party rules quiz.',
+          'Your approval was revoked, so being a dashboard admin no longer lets you in.'
+          + ' Take the rules check again with /party rules quiz.',
         )
       }
       throw new RulesAccessError()
@@ -106,8 +106,8 @@ export async function exemptFromRules(
 
 /** The warning an exempt admin sees in place of being refused. */
 export const RULES_EXEMPT_WARNING =
-  "\n\n⚠️ You haven't passed this server's rules check — you were let in because you're an admin."
-  + ' Everyone else is refused, so please take it when you can: `/party rules quiz`.'
+  "\n\nYou haven't passed this server's rules check. You were let in because you're a dashboard admin."
+  + ' Others are refused until they pass. Take it with `/party rules quiz`.'
 
 export function rulesErrorMessage(error: unknown): string | null {
   return error instanceof RulesAccessError ? error.message : null

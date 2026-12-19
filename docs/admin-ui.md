@@ -11,7 +11,7 @@ assets alike.
 
 ## What is in it
 
-- **Guild picker**: the servers the bot is in. It remembers your last one.
+- **Guild picker**: the servers the bot is in. Your last pick is selected next time.
 - **Dashboard**: party, member and queue stats, a per-game breakdown, and
   upcoming auto-disbands.
 - **Parties**: everything the host commands can do (edit, close/open, members,
@@ -32,8 +32,8 @@ assets alike.
   rules pages, the quiz, and member approvals.
 - **Audit log**: the last 1000 admin actions, loaded 100 at a time, with the
   acting admin's email, or Discord name for Discord-identity admins. Each entry
-  says what happened with names as they were at the time ("Removed Sammy from
-  party "Friday ARAM""), and keeps what changed in an edit. Admin actions taken
+  is a sentence with names as they were at the time ("Removed Sammy from
+  party "Friday ARAM""), plus what changed in an edit. Admin actions taken
   in Discord are recorded too: `/party clear`, `/party admin`, and the
   `/party rules` post, approve, revoke and reset commands. Every recorded
   action, and every refused change, is also written to the Worker logs

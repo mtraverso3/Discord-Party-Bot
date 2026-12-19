@@ -113,7 +113,7 @@ async function post(env: AppBindings, guildId: string, body: any): Promise<Respo
     await postRulesMessage(env, guildId, channelId)
   } catch (e) {
     log.error('rules post failed', { guildId, channelId, error: e })
-    return json({ error: "Could not post there — check the bot's permissions in that channel." }, 502)
+    return json({ error: "Couldn't post there. Check the bot's permissions in that channel." }, 502)
   }
   await saveRulesGate(env.DB, guildId, { channelId })
   return json({ ok: true, message: 'Rules check posted in the configured Discord channel.' })
@@ -149,7 +149,7 @@ async function approve(
   env: AppBindings, guildId: string, userId: string, body: any, actor: string,
 ): Promise<Response> {
   const reason = (body?.reason ?? '').toString().trim().slice(0, 500)
-  if (!reason) return json({ error: 'Give a reason — it is recorded against the member.' }, 400)
+  if (!reason) return json({ error: 'Give a reason. It is recorded against the member.' }, 400)
 
   const gate = await getRulesGate(env.DB, guildId)
   if (!gate?.enabled) return json({ error: 'Switch the rules check on for this server first.' }, 400)
@@ -160,7 +160,7 @@ async function approve(
     ok: true,
     message: approved
       ? 'Approved without the check. Recorded as your decision; their checks-passed count is unchanged.'
-      : 'They were already approved — nothing changed.',
+      : 'They were already approved. Nothing changed.',
   })
 }
 
@@ -168,7 +168,7 @@ async function changeApproval(
   env: AppBindings, guildId: string, userId: string, disciplinary: boolean, body: any, actor: string,
 ): Promise<Response> {
   const reason = (body?.reason ?? '').toString().trim().slice(0, 500)
-  if (!reason) return json({ error: 'Give a reason — it is recorded against the member.' }, 400)
+  if (!reason) return json({ error: 'Give a reason. It is recorded against the member.' }, 400)
 
   const result = await applyApprovalChange(env, guildId, userId, { disciplinary, reason, actor })
   return json({ ok: true, message: result.message })

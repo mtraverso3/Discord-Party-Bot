@@ -173,7 +173,7 @@ export function Rules() {
           Rules check
           <Badge variant={status.enabled ? 'success' : 'secondary'}>{status.enabled ? 'On' : 'Off'}</Badge>
         </CardTitle>
-        <CardDescription>Members prove they have read the rules before they can join a party.</CardDescription>
+        <CardDescription>Members must pass before joining parties that require it.</CardDescription>
         <CardAction>
           <Button
             variant={status.enabled ? 'outline' : 'default'}
@@ -208,8 +208,7 @@ export function Rules() {
             })}
             title="New parties require the check by default"
             description={<>
-              Off means each party opts in — from a template, with <code className="rounded bg-muted px-1 py-0.5 text-xs">/party create rules:True</code>, or in the
-              Parties tab. Either way a party can be changed later with <code className="rounded bg-muted px-1 py-0.5 text-xs">/party edit rules:True</code>.
+              When off, a party requires it only if its template, <code className="rounded bg-muted px-1 py-0.5 text-xs">/party create rules:True</code> or <code className="rounded bg-muted px-1 py-0.5 text-xs">/party edit rules:True</code> turns it on.
             </>}
           />
         )}
@@ -248,7 +247,7 @@ export function Rules() {
         {roster && (roster.length === 0
           ? <p className="text-sm text-muted-foreground">No members are tracked yet.</p>
           : <div className="space-y-2">
-              <p className="text-xs text-muted-foreground">{roster.length} tracked — click a column to sort, again to reverse. Click a row to load that member.</p>
+              <p className="text-xs text-muted-foreground">{roster.length} members</p>
               <div className="overflow-hidden rounded-lg border">
                 <Table>
                   <TableHeader className="bg-muted/40">
@@ -327,7 +326,7 @@ export function Rules() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><FileText className="size-4 text-muted-foreground" />Rules pages</CardTitle>
-          <CardDescription>Members read these pages before starting the quiz, 1–8 of them. Changes stay in this editor until published.</CardDescription>
+          <CardDescription>1–8 pages, read before the quiz. Changes apply when published.</CardDescription>
         </CardHeader>
         <CardContent>
           <Accordion type="multiple" className="rounded-lg border px-4">
@@ -361,7 +360,7 @@ export function Rules() {
             <ListChecks className="size-4 text-muted-foreground" />Quiz
             <Badge variant="secondary">{draft.questions.length === 0 ? 'No questions' : `${draft.questions.length} question${draft.questions.length === 1 ? '' : 's'}`}</Badge>
           </CardTitle>
-          <CardDescription>Add as many as you like, or none at all. With no questions, members read the rules and go straight to the agreement. Each question needs 1–4 correct answers and up to 4 incorrect ones. Members pick one, the order is shuffled every time, and the explanation is shown either way.</CardDescription>
+          <CardDescription>Optional. Each question has 1–4 correct and up to 4 incorrect answers, shown in random order, with the explanation after answering.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <Field
@@ -380,7 +379,7 @@ export function Rules() {
             </div>
           </Field>
           {draft.questions.length === 0
-            ? <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">No quiz — members read the rules pages, then agree.</p>
+            ? <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">No quiz. Members read the rules pages, then agree.</p>
             : (
               <Accordion type="multiple" className="rounded-lg border px-4">
                 {draft.questions.map((question, i) => {
@@ -407,7 +406,7 @@ export function Rules() {
                                   )}
                                 </div>
                               ))}
-                              {question[group].length === 0 && <p className="text-xs text-muted-foreground">None — optional.</p>}
+                              {question[group].length === 0 && <p className="text-xs text-muted-foreground">None</p>}
                               {question[group].length < ANSWER_MAX
                                 ? <Button variant="ghost" size="sm" className="-ml-2" onClick={() => update({ [group]: [...question[group], ''] })}><Plus />Add {group} answer</Button>
                                 : <p className="text-xs text-muted-foreground">{ANSWER_MAX} is the maximum.</p>}

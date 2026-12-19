@@ -567,7 +567,7 @@ function MemberRow({ member: m, isSelf, lobbyExists, inLobby, playingAs, champio
         <p className="truncate text-[0.7rem] text-muted-foreground"
           title={playingAs ? `In the lobby as ${playingAs} — update it with /party ign in Discord` : undefined}>
           {playingAs
-            ? <>in lobby as <span className="text-foreground">{playingAs}</span>{m.ign ? ` · IGN says ${m.ign}` : ''}</>
+            ? <>in lobby as <span className="text-foreground">{playingAs}</span>{m.ign ? ` · IGN ${m.ign}` : ''}</>
             : m.ign ?? 'No IGN — set with /party ign in Discord'}
         </p>
       </div>

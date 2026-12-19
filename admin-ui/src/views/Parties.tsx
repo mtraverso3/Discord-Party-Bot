@@ -450,7 +450,7 @@ function CreateForm({ settings, voiceChannels, textChannels, onCreated, onCancel
           checked={unclaimed}
           onCheckedChange={setUnclaimed}
           title="Post unclaimed"
-          description="No host yet. People can join now, and someone claims it from Discord to host it."
+          description="Anyone can join. Whoever claims it in Discord becomes the host."
         />
         {!unclaimed && <Field label="Host"><UserPicker ref={ownerPicker} placeholder="Search by name, or paste an ID" /></Field>}
         <Field label="Name" className={unclaimed ? 'sm:col-span-2' : undefined}>
@@ -679,7 +679,7 @@ function PeopleSection({ p, avatars, onUpdate }: { p: Party; avatars: Avatars; o
                 addPicker.current?.clear()
               }}
             >
-              <UserPicker ref={addPicker} className="flex-1" placeholder="Add a member — search by name or paste an ID" />
+              <UserPicker ref={addPicker} className="flex-1" placeholder="Add a member by name or ID" />
               <Button type="submit" variant="secondary"><UserPlus />Add</Button>
             </form>
           </CardFooter>
@@ -689,7 +689,7 @@ function PeopleSection({ p, avatars, onUpdate }: { p: Party; avatars: Avatars; o
           <Card className="gap-0 py-0">
             <CardHeader className="border-b py-4 [.border-b]:pb-4">
               <CardTitle className="text-sm">Queue</CardTitle>
-              <CardDescription>{p.queue.length} waiting — approve to admit them, in order.</CardDescription>
+              <CardDescription>{p.queue.length} waiting</CardDescription>
             </CardHeader>
             <div className="divide-y">
               {p.queue.map((q, i) => (
@@ -809,8 +809,8 @@ function MemberRow({ p, m, avatarUrl, onPromote, onRemove, confirmPromote }: {
           {isOwner && <Badge variant="warning" className="px-1.5"><Crown />Host</Badge>}
           {m.away && (
             <Tooltip>
-              <TooltipTrigger asChild><Moon className="size-3.5 text-muted-foreground" aria-label="Marked as away (BRB)" /></TooltipTrigger>
-              <TooltipContent>Marked as away (BRB)</TooltipContent>
+              <TooltipTrigger asChild><Moon className="size-3.5 text-muted-foreground" aria-label="Marked as away" /></TooltipTrigger>
+              <TooltipContent>Marked as away</TooltipContent>
             </Tooltip>
           )}
         </>}
@@ -966,7 +966,7 @@ function BanlistSection({ p, onUpdate }: { p: Party; onUpdate: (p: Party | null)
         <CardContent>
           <Textarea
             className="min-h-48 font-mono text-xs"
-            placeholder="One champion per line — assigned to members in order"
+            placeholder="One champion per line"
             value={text}
             onChange={e => setText(e.target.value)}
           />

@@ -335,7 +335,7 @@ async function finish(
     await clearSession(c.env.DB, guildId, userId)
     return c.update().res({
       content: `**${session.correct} of ${config.questions.length} correct (${score}%).**`
-        + ` This server asks for ${config.passingScore}%.`
+        + ` You need ${config.passingScore}% to pass.`
         + '\nNothing is recorded against you. Run `/party rules quiz` to take it again.',
       embeds: [],
       components: [],

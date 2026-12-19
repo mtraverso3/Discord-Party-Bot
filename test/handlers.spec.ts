@@ -64,7 +64,7 @@ describe('party buttons', () => {
     expect(owner.sent.at(-1).content).toContain('disband')
   })
 
-  it('BRB toggles the away marker for members only', async () => {
+  it('Away toggles the away marker for members only', async () => {
     const g = guild()
     await makeParty(g)
     const away = context(g, OWNER, 'HND001')
@@ -75,7 +75,7 @@ describe('party buttons', () => {
 
     const outsider = context(g, OTHER, 'HND001')
     await handleAwayButton(outsider.c)
-    expect(outsider.sent.at(-1).content).toContain('join first')
+    expect(outsider.sent.at(-1).content).toContain('Join first')
   })
 
   it('a button for a party that is gone says so', async () => {

@@ -151,7 +151,7 @@ export async function createPartyAndEmbed(
   } catch (e) {
     log.error('postPartyEmbed failed', { guildId: opts.guildId, partyId: party.id, channelId: opts.channelId, error: e })
     await disbandParty(env.DB, opts.guildId, party.id).catch(() => {})
-    return { ok: false, error: "Couldn't post the party message in that channel — check the bot's permissions there." }
+    return { ok: false, error: "Couldn't post the party message in that channel. Check the bot's permissions there." }
   }
 
   const final = await setEmbedMessage(env.DB, opts.guildId, party.id, msg.id, opts.channelId)
