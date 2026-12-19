@@ -67,7 +67,7 @@ const NAV: { label: string; tabs: Tab[] }[] = [
     tabs: [
       { id: 'games', label: 'Games', icon: <Gamepad2 />, desc: 'The games members can pick for a party — built-ins plus your own, each switchable on or off.' },
       { id: 'settings', label: 'Settings', icon: <SettingsIcon />, desc: 'Guild-wide limits enforced by the bot.' },
-      { id: 'audit', label: 'Audit log', icon: <ScrollText />, desc: 'Every admin action taken through this panel.' },
+      { id: 'audit', label: 'Audit log', icon: <ScrollText />, desc: 'Admin actions taken in this panel and in Discord, with what changed.' },
     ],
   },
 ]
