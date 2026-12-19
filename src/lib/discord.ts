@@ -178,11 +178,11 @@ export async function getMemberAvatarUrl(
   return url
 }
 
-const NAME_CACHE_TTL_SECONDS = 60 * 60
+const NAME_CACHE_TTL_SECONDS = 6 * 60 * 60
 
 /** Display name for a user as this guild shows it: nickname, then global
  *  name, then username; falls back to a global lookup for people who left.
- *  Cached for an hour so the dashboard's name lists don't hit Discord once per
+ *  Cached for 6h so the dashboard's name lists don't hit Discord once per
  *  member on every page load. Null when unknown; failures aren't cached. */
 export async function getMemberDisplayName(
   token: string,
@@ -195,10 +195,20 @@ export async function getMemberDisplayName(
   if (hit) return (await hit.text()) || null
 
   let name: string | null = null
-  const member = await getGuildMember(token, guildId, userId).catch(() => null)
-  if (member?.user) {
-    name = member.nick ?? member.user.global_name ?? member.user.username
+  let res: Response
+  try {
+    res = await discordFetch(token, `/guilds/${seg(guildId)}/members/${seg(userId)}`)
+  } catch {
+    return null
+  }
+  if (res.ok) {
+    const member = await res.json<{ user?: { username: string; global_name?: string }; nick?: string }>()
+    if (member.user) name = member.nick ?? member.user.global_name ?? member.user.username
   } else {
+    await res.body?.cancel()
+    // Only someone who left gets the global lookup. A 429 or outage would
+    // just fail again there and double the calls against the rate limit.
+    if (res.status !== 404) return null
     const user = await getUserById(token, userId).catch(() => null)
     if (user) name = user.global_name ?? user.username
   }
@@ -235,13 +245,26 @@ export async function searchGuildMembers(
   return res.json<any>()
 }
 
-// Single page of up to 200 guilds — plenty for a bot at this scale.
+const GUILDS_CACHE_TTL_SECONDS = 5 * 60
+
+// Single page of up to 200 guilds — plenty for a bot at this scale. Every
+// dashboard load asks for it and Discord limits this route tightly, so it's
+// cached for five minutes; failures aren't cached.
 export async function getBotGuilds(
   token: string,
 ): Promise<Array<{ id: string; name: string; icon: string | null }>> {
+  const cacheKey = new Request('https://cache.partybot.internal/bot-guilds')
+  const cache = await caches.open('bot-guilds')
+  const hit = await cache.match(cacheKey).catch(() => null)
+  if (hit) return hit.json<any>()
+
   const res = await discordFetch(token, '/users/@me/guilds')
   if (!res.ok) throw new Error(`getBotGuilds failed: ${res.status}`)
-  return res.json<any>()
+  const guilds = (await res.json<any[]>()).map(g => ({ id: String(g.id), name: String(g.name ?? ''), icon: g.icon ?? null }))
+  await cache.put(cacheKey, Response.json(guilds, {
+    headers: { 'Cache-Control': `max-age=${GUILDS_CACHE_TTL_SECONDS}` },
+  })).catch(() => {})
+  return guilds
 }
 
 export async function getGuildChannels(

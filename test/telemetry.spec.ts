@@ -77,4 +77,17 @@ describe('getMemberDisplayName', () => {
     expect(await getMemberDisplayName('t', 'gname', 'ghost1')).toBeNull()
     expect(calls).toBe(4) // member + global lookup, twice
   })
+
+  it('skips the global lookup when Discord rate-limits the member lookup', async () => {
+    const urls: string[] = []
+    globalThis.fetch = vi.fn(async (input: any, init?: any) => {
+      const url = String(typeof input === 'string' ? input : input.url)
+      if (!url.includes('discord.com')) return realFetch(input, init)
+      urls.push(url)
+      return new Response('slow down', { status: 429 })
+    }) as any
+    expect(await getMemberDisplayName('t', 'gname', 'limited1')).toBeNull()
+    expect(urls).toHaveLength(1)
+    expect(urls[0]).toContain('/members/limited1')
+  })
 })
