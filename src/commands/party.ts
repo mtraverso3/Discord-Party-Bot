@@ -20,8 +20,26 @@ import { buildCreateModalJSON, buildEditModalJSON, parseCreateModalValue, parseE
 import { claimFromInteraction } from '../lib/claim'
 import { hostParty, hostTemplateChoices } from './host'
 import { log } from '../lib/telemetry'
+import { describeRulesMember, partyRef, recordAudit, userRef, type AuditDescription } from '../lib/audit'
+import * as history from '../store/history'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+
+/** The display name Discord sent along for a user option, if any. */
+function resolvedName(c: CommandContext<AppEnv>, userId: string): string | undefined {
+  return extractResolvedUser(c.interaction, userId)?.displayName
+}
+
+/** Record an admin or moderator action taken in Discord in the audit log. */
+async function auditDiscord(
+  c: CommandContext<AppEnv>, guildId: string, command: string, described: AuditDescription,
+): Promise<void> {
+  const { userId, displayName } = extractMemberInfo(c.interaction)
+  await recordAudit(c.env.DB, guildId, {
+    ts: Date.now(), method: 'COMMAND', path: command, source: 'discord',
+    actorId: userId, actorName: displayName, ...described,
+  })
+}
 
 /**
  * The invoked subcommand and its options. `rules` is registered as a
@@ -779,6 +797,12 @@ async function rulesPost(c: CommandContext<AppEnv>, guildId: string) {
     log.error('rules post failed', { guildId, channelId: gate.channelId, error: e })
     return c.followup({ content: `Couldn't post in <#${gate.channelId}> — check the bot's permissions there.`, flags: 64 })
   }
+  await auditDiscord(c, guildId, '/party rules post', {
+    action: 'rules.post',
+    summary: 'Posted the rules check message',
+    target: { type: 'rules', id: guildId, label: 'Rules check' },
+    details: { refs: [{ type: 'channel', id: gate.channelId }] },
+  })
   return c.followup({ content: `Posted the rules check in <#${gate.channelId}>.`, flags: 64 })
 }
 
@@ -799,6 +823,10 @@ async function rulesApprove(c: CommandContext<AppEnv>, guildId: string, opts: Re
   const approved = await approveManually(
     c.env.DB, guildId, targetId, `${displayName} (${actorId})`, reason, config.version,
   )
+  if (approved) {
+    await auditDiscord(c, guildId, '/party rules approve',
+      describeRulesMember('approve', userRef(targetId, resolvedName(c, targetId)), reason))
+  }
   return c.followup({
     content: approved
       ? `<@${targetId}> is approved without taking the check. Recorded as your decision; their checks-passed count is unchanged.`
@@ -846,6 +874,8 @@ async function rulesChange(
   const result = await changeApproval(c.env, guildId, targetId, {
     disciplinary, reason, actor: `${displayName} (${actorId})`,
   })
+  await auditDiscord(c, guildId, disciplinary ? '/party rules revoke' : '/party rules reset',
+    describeRulesMember(disciplinary ? 'revoke' : 'reset', userRef(targetId, resolvedName(c, targetId)), reason))
   return c.followup({ content: `<@${targetId}> — ${result.message}`, flags: 64 })
 }
 
@@ -892,6 +922,10 @@ async function adminLink(c: CommandContext<AppEnv>, guildId: string, userId: str
   const { displayName } = extractMemberInfo(c.interaction)
   const token = generateAdminToken()
   await writeAdminLinkToken(c.env.DB, token, { guildId, userId, displayName })
+  await auditDiscord(c, guildId, '/party admin', {
+    action: 'admin.login_link',
+    summary: 'Requested a dashboard login link',
+  })
   const url = `<${normalizeBaseUrl(base)}/auth/login?token=${token}>`
 
   return c.followup({
@@ -907,10 +941,20 @@ async function clearAll(c: CommandContext<AppEnv>, guildId: string) {
     return c.followup({ content: 'Only server admins can clear all parties.', flags: 64 })
   }
 
+  // History sessions close with the parties, so note them first for the audit log.
+  const live = await parties.listParties(c.env.DB, guildId)
+  const sessions = new Map(await Promise.all(live.map(async p =>
+    [p.id, await history.activeSessionId(c.env.DB, guildId, p.id).catch(() => null)] as const)))
+
   const cleared = await parties.disbandAllParties(c.env.DB, guildId)
   if (cleared.length === 0) return c.followup({ content: 'No active parties to clear.', flags: 64 })
 
   await Promise.all(cleared.map(party => tryMarkDisbanded(c.env, party)))
+  await auditDiscord(c, guildId, '/party clear', {
+    action: 'party.clear',
+    summary: `Cleared all parties (${cleared.length})`,
+    details: { count: cleared.length, refs: cleared.map(p => partyRef(p, sessions.get(p.id))) },
+  })
 
   return c.followup({ content: `Cleared ${cleared.length} ${cleared.length === 1 ? 'party' : 'parties'}.`, flags: 64 })
 }

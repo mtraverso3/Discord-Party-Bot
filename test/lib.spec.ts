@@ -173,7 +173,7 @@ describe('party templates', () => {
 })
 
 describe('audit log', () => {
-  it('stores newest entries first and trims to 200', async () => {
+  it("stores newest entries first and pages 200 at a time", async () => {
     for (let i = 0; i < 205; i++) {
       await appendAudit(env.DB, 'g1', { ts: i, email: 'a@b.c', method: 'POST', path: `/n/${i}` })
     }

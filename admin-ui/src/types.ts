@@ -97,11 +97,36 @@ export interface MemberHit {
   displayName: string
 }
 
+export interface AuditRef {
+  type: 'party' | 'user' | 'template' | 'admin' | 'note' | 'channel' | 'settings' | 'rules'
+  id: string
+  label?: string
+  historyId?: number
+}
+
+export interface AuditChange {
+  field: string
+  from?: unknown
+  to?: unknown
+  added?: string[]
+  removed?: string[]
+}
+
 export interface AuditEntry {
+  id?: number
   ts: number
   email?: string
+  /** HTTP method for dashboard actions, 'COMMAND' for Discord. */
   method: string
   path: string
+  /** The fields below are only on entries recorded since they were added. */
+  source?: 'dashboard' | 'discord'
+  actorId?: string
+  actorName?: string
+  action?: string
+  summary?: string
+  target?: AuditRef
+  details?: { refs?: AuditRef[]; changes?: AuditChange[]; reason?: string; count?: number; [key: string]: unknown }
 }
 
 export interface Admin {
