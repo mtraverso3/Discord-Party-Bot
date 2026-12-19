@@ -30,8 +30,14 @@ assets alike.
   party.
 - **Rules & verification**: the [rules check](rules-check.md), covering the
   rules pages, the quiz, and member approvals.
-- **Audit log**: the last 200 admin actions with the acting admin's email, or
-  Discord name for Discord-identity admins.
+- **Audit log**: the last 1000 admin actions (shown 200 at a time) with the
+  acting admin's email, or Discord name for Discord-identity admins. Each entry
+  says what happened with names as they were at the time ("Removed Sammy from
+  party "Friday ARAM""), and keeps what changed in an edit. Admin actions taken
+  in Discord are recorded too: `/party clear`, `/party admin`, and the
+  `/party rules` post, approve, revoke and reset commands. Every recorded
+  action, and every refused change, is also written to the Worker logs
+  (`admin action`, `admin action rejected`).
 - **Admins**: the Discord users allowed to sign in via `/party admin`.
 - **Games**: the server's game list. A few games are built in (League regions
   first, since the desktop client and match tracking are League-only); add

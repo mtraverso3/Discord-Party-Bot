@@ -32,14 +32,16 @@ function discordIdOf(email?: string): string | null {
 // the acting admin (synthetic email) and any admin add/remove target.
 function referencedIds(entry: AuditEntry): string[] {
   const ids: string[] = []
-  const actor = discordIdOf(entry.email)
-  if (actor) ids.push(actor)
+  const actor = entry.actorId ?? discordIdOf(entry.email)
+  if (actor && !entry.actorName) ids.push(actor)
   const target = entry.path.match(/^\/admins\/(\d{15,21})$/)
   if (target) ids.push(target[1]!)
   return ids
 }
 
 function friendlyAction(entry: AuditEntry, name: (id: string) => string): string {
+  // Newer entries carry a sentence written when the action happened.
+  if (entry.summary) return entry.summary
   const parts = entry.path.split('/').filter(Boolean)
   const m = entry.method
   const [p0, p1, p2, p3] = parts
@@ -82,7 +84,10 @@ const METHOD_TONE: Record<string, string> = {
   POST: 'bg-primary/10 text-primary',
   PATCH: 'bg-warning-muted text-warning',
   DELETE: 'bg-danger-muted text-destructive',
+  COMMAND: 'bg-muted text-muted-foreground',
 }
+
+const METHOD_LABEL: Record<string, string> = { COMMAND: 'DISCORD' }
 
 export function Audit() {
   const { data: log, error, reload } = useLoad(() => api<AuditEntry[]>('/log'))
@@ -102,10 +107,11 @@ export function Audit() {
   }, [log])
 
   const name = (id: string): string => names[id] || id
-  const adminLabel = (email?: string): string => {
-    const id = discordIdOf(email)
+  const adminLabel = (entry: AuditEntry): string => {
+    if (entry.actorName) return entry.actorName
+    const id = entry.actorId ?? discordIdOf(entry.email)
     if (id) return name(id)
-    return email || '—'
+    return entry.email || '—'
   }
 
   if (error) return <ErrorNote>Error: {error}</ErrorNote>
@@ -114,7 +120,7 @@ export function Audit() {
 
   const q = query.trim().toLowerCase()
   const rows = log
-    .map(entry => ({ entry, admin: adminLabel(entry.email), action: friendlyAction(entry, name) }))
+    .map(entry => ({ entry, admin: adminLabel(entry), action: friendlyAction(entry, name) }))
     .filter(r => !q || r.admin.toLowerCase().includes(q) || r.action.toLowerCase().includes(q))
 
   return (
@@ -156,7 +162,7 @@ export function Audit() {
                 </TableCell>
                 <TableCell>
                   <span className="flex items-center gap-2">
-                    <Badge className={cn('w-14 justify-center font-mono text-[0.65rem]', METHOD_TONE[entry.method])}>{entry.method}</Badge>
+                    <Badge className={cn('w-16 justify-center font-mono text-[0.65rem]', METHOD_TONE[entry.method])}>{METHOD_LABEL[entry.method] ?? entry.method}</Badge>
                     <span>{action}</span>
                   </span>
                 </TableCell>

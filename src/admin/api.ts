@@ -8,7 +8,9 @@ import {
   CLAIM_POLICIES, HOST_POLICIES, enabledGames, getGuildSettings, isKnownGame, sanitizeSettings, saveGuildSettings,
 } from '../store/settings'
 import { createTemplate, deleteTemplate, getTemplate, getTemplates, updateTemplate } from '../store/templates'
-import { appendAudit, getAudit } from '../store/audit'
+import { getAudit } from '../store/audit'
+import { recordAudit } from '../lib/audit'
+import { describeAdminAction, snapshotForAudit } from './audit'
 import { addAdmin, getAdminDisplayName, isAdmin, listAdmins, removeAdmin } from '../store/adminAuth'
 import * as history from '../store/history'
 import * as games from '../store/games'
@@ -82,6 +84,25 @@ function isCrossSite(req: Request, url: URL): boolean {
 }
 
 export async function handleAdminApi(req: Request, env: AppBindings, url: URL, email?: string): Promise<Response> {
+  const res = await handleAdminApiInner(req, env, url, email)
+  // Refused changes never reach the audit log (nothing happened), but they are
+  // worth seeing: a scoped admin poking at another guild, a stale form, a
+  // Discord call that failed. 500s are already logged as errors below.
+  if (req.method !== 'GET' && req.method !== 'HEAD' && res.status >= 400 && res.status !== 500) {
+    const reason = await res.clone().json<{ error?: string }>().then(b => b?.error, () => undefined)
+    log.warn('admin action rejected', {
+      guildId: url.searchParams.get('guild') ?? undefined,
+      method: req.method,
+      route: routeOf(url.pathname.slice('/admin/api'.length)),
+      status: res.status,
+      actorId: adminIdentity(env, email).userId,
+      reason,
+    })
+  }
+  return res
+}
+
+async function handleAdminApiInner(req: Request, env: AppBindings, url: URL, email?: string): Promise<Response> {
   if (req.method !== 'GET' && req.method !== 'HEAD' && isCrossSite(req, url)) {
     return json({ error: 'Cross-origin changes are not allowed.' }, 403)
   }
@@ -143,7 +164,14 @@ export async function handleAdminApi(req: Request, env: AppBindings, url: URL, e
     if (path === '/admins' && method === 'POST') return await addAdminRoute(env, guildId!, body, email)
     const adm = path.match(/^\/admins\/([^/]+)$/)
     if (adm && method === 'DELETE') return await removeAdminRoute(env, guildId!, adm[1]!)
-    if (path === '/log' && method === 'GET') return json(await getAudit(env.DB, guildId!))
+    if (path === '/log' && method === 'GET') {
+      const limit = url.searchParams.get('limit')
+      const before = url.searchParams.get('before')
+      return json(await getAudit(env.DB, guildId!, {
+        limit: limit ? Number(limit) : undefined,
+        before: before ? Number(before) : undefined,
+      }))
+    }
     if (path === '/history' && method === 'GET') return await listHistory(env, guildId!, url.searchParams)
     const hm = path.match(/^\/history\/([^/]+)$/)
     if (hm && method === 'GET') return await getHistoryDetail(env, guildId!, hm[1]!)
@@ -223,13 +251,27 @@ export async function handleAdminApi(req: Request, env: AppBindings, url: URL, e
     return json({ error: 'Not found' }, 404)
   }
 
+  // Central audit trail: every successful mutation, attributed to the admin
+  // and described from the state just before and the response just after.
+  const audited = !!guildId && method !== 'GET' && method !== 'HEAD'
+  const before = audited ? await snapshotForAudit(env, guildId!, method, path) : {}
+  // The rules routes read their own body, so keep a copy for the description.
+  const auditBody = audited && path.startsWith('/rules/')
+    ? await req.clone().json<any>().catch(() => ({}))
+    : body
+
   try {
     const res = await route()
-    // Central audit trail: every successful mutation, attributed to the
-    // Access-authenticated admin.
-    if (guildId && method !== 'GET' && res.status < 400) {
-      await appendAudit(env.DB, guildId, { ts: Date.now(), email, method, path })
-        .catch(e => log.warn('audit append failed', { guildId, error: e }))
+    if (audited && res.status < 400) {
+      const result = await res.clone().json<any>().catch(() => undefined)
+      const described = await describeAdminAction({ env, guildId: guildId!, method, path, body: auditBody, before, result })
+      const actorName = identity.userId
+        ? (await getAdminDisplayName(env.DB, guildId!, identity.userId).catch(() => null)) || undefined
+        : undefined
+      await recordAudit(env.DB, guildId!, {
+        ts: Date.now(), email, method, path, source: 'dashboard',
+        actorId: identity.userId, actorName, ...described,
+      })
     }
     return res
   } catch (e) {
