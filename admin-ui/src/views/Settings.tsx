@@ -1,9 +1,7 @@
-import { ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../api'
 import { useToast } from '../components/Toast'
 import { ErrorNote, Field, PageSkeleton } from '../components/common'
-import { Alert, AlertDescription } from '../components/ui/alert'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
 import { Input } from '../components/ui/input'
@@ -70,13 +68,10 @@ function SettingsForm({ initial }: { initial: GuildSettings }) {
         </CardContent>
       </Card>
 
-      <Alert variant="info">
-        <ShieldCheck />
-        <AlertDescription className="text-foreground/80">
-          Who can post, claim and bump parties, and invite from the desktop client, is set under{' '}
-          <a className="font-medium text-foreground underline underline-offset-4" href="#/permissions">Permissions</a>.
-        </AlertDescription>
-      </Alert>
+      <p className="px-1 text-sm text-muted-foreground">
+        Who can post, claim and bump parties, and invite from the desktop client, is set under{' '}
+        <a className="font-medium text-foreground underline underline-offset-4" href="#/permissions">Permissions</a>.
+      </p>
     </form>
   )
 }

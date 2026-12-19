@@ -1,5 +1,5 @@
 import {
-  ArrowLeft, Ban, ChevronRight, Clock, Crown, Gamepad2, History as HistoryIcon, Lock, LockOpen, LogIn, LogOut,
+  ArrowLeft, Ban, ChevronRight, Clock, Crown, History as HistoryIcon, Lock, LockOpen, LogIn, LogOut,
   PartyPopper, Search, Shuffle, Skull, UserCheck, UserMinus, UserX, Hourglass, ArrowUpFromLine, CircleDot,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -7,10 +7,10 @@ import { api } from '../api'
 import { useLoad } from '../lib/useLoad'
 import { fmtAbs, relTime } from '../lib/time'
 import { GameList } from '../components/GameList'
-import { CountPill, EmptyState, ErrorNote, MiniStat, Mono, PageSkeleton, StatusDot } from '../components/common'
+import { CountPill, EmptyState, ErrorNote, Meta, MiniStat, PageSkeleton, StatusDot } from '../components/common'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { cn } from '@/lib/utils'
@@ -106,19 +106,19 @@ function HistoryRow({ session: s, onOpen }: { session: HistorySummary; onOpen: (
       onClick={onOpen}
     >
       <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
-        <Badge variant={active ? 'success' : 'outline'} className="w-16 justify-center"><StatusDot />{active ? 'Active' : 'Ended'}</Badge>
         <div className="min-w-0">
-          <div className="truncate text-sm font-medium">{s.name}</div>
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="truncate">{s.game}</span>
-            <span>·</span>
-            <Mono>{s.partyId}</Mono>
+          <div className="flex items-center gap-2">
+            <span className="truncate text-sm font-medium">{s.name}</span>
+            {active && <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-success"><StatusDot />Active</span>}
           </div>
+          <div className="truncate text-xs text-muted-foreground">{s.game}</div>
         </div>
       </div>
       <div className="flex items-center gap-2">
-        <Badge variant="secondary">{s.participantCount} players</Badge>
-        {s.gameCount > 0 && <Badge variant="primary"><Gamepad2 />{s.gameCount}</Badge>}
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {s.participantCount} {s.participantCount === 1 ? 'player' : 'players'}
+          {s.gameCount > 0 && <> · {s.gameCount} {s.gameCount === 1 ? 'game' : 'games'}</>}
+        </span>
         <span className="inline-flex w-28 items-center justify-end gap-1 text-xs whitespace-nowrap text-muted-foreground" title={fmtAbs(s.createdAt)}>
           <Clock className="size-3.5" />{ago(s.createdAt)}
         </span>
@@ -156,22 +156,22 @@ function HistoryDetailView({ historyId }: { historyId: number }) {
 
       <Card className="gap-5">
         <CardHeader>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={active ? 'success' : 'outline'}><StatusDot />{active ? 'Active' : 'Ended'}</Badge>
-            <Badge variant="outline">{s.game}</Badge>
-            {s.endReason && <Badge variant="secondary">{s.endReason}</Badge>}
-          </div>
-          <CardTitle className="mt-1 text-xl tracking-tight">{s.name}</CardTitle>
-          <CardDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span>Owned by <span className="font-medium text-foreground">{s.ownerName || s.ownerId || 'nobody yet (unclaimed)'}</span></span>
-            <span aria-hidden>·</span>
-            <Mono>{s.partyId}</Mono>
-          </CardDescription>
+          <CardTitle className="flex flex-wrap items-center gap-2 text-xl tracking-tight">
+            {s.name}
+            {active && <span className="inline-flex items-center gap-1 text-sm font-medium text-success"><StatusDot />Active</span>}
+          </CardTitle>
+          <Meta
+            items={[
+              s.game,
+              <span>Host <span className="font-medium text-foreground">{s.ownerName || s.ownerId || 'none (unclaimed)'}</span></span>,
+              s.endReason && 'Ended: ' + s.endReason,
+            ]}
+          />
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-4 border-t pt-4 md:grid-cols-4">
             <MiniStat label="Created" value={ago(s.createdAt)} title={fmtAbs(s.createdAt)} />
-            <MiniStat label="Ended" value={s.endedAt != null ? ago(s.endedAt) : 'Still running'} title={s.endedAt != null ? fmtAbs(s.endedAt) : undefined} />
+            <MiniStat label="Ended" value={s.endedAt != null ? ago(s.endedAt) : '—'} title={s.endedAt != null ? fmtAbs(s.endedAt) : undefined} />
             <MiniStat label="People" value={people} />
             <MiniStat label="Games" value={data.games.length} />
           </div>

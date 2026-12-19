@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  CheckCircle2, ChevronDown, ChevronUp, CircleCheck, FileText, ListChecks, Plus, Power, RefreshCw, Send, ShieldCheck,
+  CheckCircle2, ChevronDown, ChevronUp, CircleCheck, FileText, ListChecks, Plus, RefreshCw, Send, ShieldCheck,
   Trash2, Users,
 } from 'lucide-react'
 import { api } from '../api'
@@ -14,6 +14,8 @@ import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../components/ui/card'
 import { Checkbox } from '../components/ui/checkbox'
+import { Switch } from '../components/ui/switch'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { Input } from '../components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { Textarea } from '../components/ui/textarea'
@@ -164,33 +166,40 @@ export function Rules() {
 
   // What the percentage works out to, so the bar is stated in questions.
   const passMark = Math.ceil((draft.passingScore / 100) * draft.questions.length)
+  const dirty = JSON.stringify(draft) !== JSON.stringify(status.config)
   const stateVariant = (s: string) => s === 'approved' ? 'success' : s === 'unapproved' ? 'secondary' : 'warning'
 
-  return <div className="space-y-5">
+  return <Tabs defaultValue="setup" className="gap-4">
+    <TabsList>
+      <TabsTrigger value="setup">Setup</TabsTrigger>
+      <TabsTrigger value="content">
+        Rules &amp; quiz
+        {dirty && <span className="size-1.5 rounded-full bg-primary" aria-label="Unpublished changes" />}
+      </TabsTrigger>
+      <TabsTrigger value="members">Members</TabsTrigger>
+    </TabsList>
+
+    <TabsContent value="setup" className="space-y-5">
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          Rules check
-          <Badge variant={status.enabled ? 'success' : 'secondary'}>{status.enabled ? 'On' : 'Off'}</Badge>
-        </CardTitle>
+        <CardTitle>Rules check</CardTitle>
         <CardDescription>Members must pass before joining parties that require it.</CardDescription>
         <CardAction>
-          <Button
-            variant={status.enabled ? 'outline' : 'default'}
-            busy={busy}
-            onClick={() => void action(async () => {
+          <Switch
+            aria-label="Rules check on"
+            checked={status.enabled}
+            disabled={busy}
+            onCheckedChange={() => void action(async () => {
               const turningOff = status.enabled
               if (turningOff && !await confirm('Switch the rules check off for this server? Parties that ask for it stop being gated, and their settings are kept.', 'Switch off')) return
               const result = await api<Status>('/rules/connect', { method: 'POST', body: JSON.stringify({ enabled: !turningOff }) })
               setStatus(result); toast(turningOff ? 'Rules check switched off' : 'Rules check switched on')
             })}
-          >
-            {!busy && <Power />}{status.enabled ? 'Switch off' : 'Switch on'}
-          </Button>
+          />
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-3 gap-x-6 border-t pt-4">
           <MiniStat label="Approved" value={status.counts.approved} />
           <MiniStat label="Tracked members" value={status.counts.total} />
           <MiniStat label="Rules version" value={status.config.version} />
@@ -228,6 +237,9 @@ export function Rules() {
         </p>
       </CardContent>
     </Card>
+    </TabsContent>
+
+    <TabsContent value="members" className="space-y-5">
 
     <Card>
       <CardHeader>
@@ -321,6 +333,9 @@ export function Rules() {
         {notice && <p role="status" className="rounded-lg border border-primary/25 bg-primary/5 p-3 text-sm">{notice}</p>}
       </CardContent>
     </Card>
+    </TabsContent>
+
+    <TabsContent value="content" className="space-y-5">
 
     <fieldset disabled={busy} className="space-y-5">
       <Card>
@@ -358,7 +373,6 @@ export function Rules() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <ListChecks className="size-4 text-muted-foreground" />Quiz
-            <Badge variant="secondary">{draft.questions.length === 0 ? 'No questions' : `${draft.questions.length} question${draft.questions.length === 1 ? '' : 's'}`}</Badge>
           </CardTitle>
           <CardDescription>Optional. Each question has 1–4 correct and up to 4 incorrect answers, shown in random order, with the explanation after answering.</CardDescription>
         </CardHeader>
@@ -435,16 +449,20 @@ export function Rules() {
         <CardContent><Textarea aria-label="Final agreement" rows={7} maxLength={3000} value={draft.agreement} onChange={e => setDraft({ ...draft, agreement: e.target.value })} /></CardContent>
       </Card>
 
-      <div className="sticky bottom-4 z-10 space-y-3 rounded-xl border bg-card/95 p-4 shadow-lg backdrop-blur">
-        <label className="flex cursor-pointer items-start gap-2.5 text-sm">
-          <Checkbox className="mt-0.5" checked={reapprove} onCheckedChange={v => setReapprove(v === true)} />
-          Require everyone to take the check again after publishing. This does not count against anyone.
-        </label>
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="outline" onClick={() => void action(async () => { if (await confirm('Discard your unsaved edits and load the latest published rules?', 'Reload saved rules')) await refresh() })}>Reload saved rules</Button>
-          <Button busy={busy} onClick={() => void publish()}>{!busy && <CheckCircle2 />}Publish rules & quiz</Button>
+      {dirty && (
+        <div className="sticky bottom-4 z-10 space-y-3 rounded-xl border bg-card/95 p-4 shadow-lg backdrop-blur">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="flex-1 text-sm font-medium">Unpublished changes</span>
+            <Button variant="ghost" onClick={() => void action(async () => { if (await confirm('Discard your unsaved edits and load the latest published rules?', 'Reload saved rules')) await refresh() })}>Discard</Button>
+            <Button busy={busy} onClick={() => void publish()}>{!busy && <CheckCircle2 />}Publish rules & quiz</Button>
+          </div>
+          <label className="flex cursor-pointer items-start gap-2.5 text-sm text-muted-foreground">
+            <Checkbox className="mt-0.5" checked={reapprove} onCheckedChange={v => setReapprove(v === true)} />
+            Require everyone to take the check again after publishing. This does not count against anyone.
+          </label>
         </div>
-      </div>
+      )}
     </fieldset>
-  </div>
+    </TabsContent>
+  </Tabs>
 }

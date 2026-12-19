@@ -116,7 +116,7 @@ export function CheckboxCard({ checked, onCheckedChange, disabled, title, descri
   )
 }
 
-/** Small metric tile used inside cards. */
+/** A labelled figure inside a card. Unboxed: the card is already the container. */
 export function MiniStat({ label, value, title, className }: {
   label: string
   value: ReactNode
@@ -124,9 +124,24 @@ export function MiniStat({ label, value, title, className }: {
   className?: string
 }) {
   return (
-    <div className={cn('rounded-lg border bg-muted/30 px-3 py-2.5', className)}>
+    <div className={cn('min-w-0', className)}>
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="mt-0.5 text-lg font-semibold tracking-tight tabular-nums" title={title}>{value ?? '—'}</div>
+      <div className="mt-0.5 truncate text-base font-semibold tracking-tight tabular-nums" title={title}>{value ?? '—'}</div>
+    </div>
+  )
+}
+
+/** A row of plain facts separated by dots, e.g. "League of Legends · 10 players · General Voice". */
+export function Meta({ items, className }: { items: ReactNode[]; className?: string }) {
+  const shown = items.filter(i => i !== null && i !== undefined && i !== false && i !== '')
+  return (
+    <div className={cn('flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground', className)}>
+      {shown.map((item, i) => (
+        <span key={i} className="inline-flex min-w-0 items-center gap-1.5">
+          {i > 0 && <span aria-hidden className="text-muted-foreground/60">·</span>}
+          {item}
+        </span>
+      ))}
     </div>
   )
 }

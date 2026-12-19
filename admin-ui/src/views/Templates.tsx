@@ -1,4 +1,4 @@
-import { Ellipsis, FileStack, Hash, Mic, Pencil, Play, Plus, ShieldCheck, Ban, Trash2, Users } from 'lucide-react'
+import { Ellipsis, FileStack, Plus, ShieldCheck, Ban, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import { defaultGame, gameChoices } from '../games'
@@ -6,13 +6,13 @@ import { useToast } from '../components/Toast'
 import { useConfirm } from '../components/Confirm'
 import { UserPicker, type UserPickerHandle } from '../components/UserPicker'
 import { ChannelSelect } from '../components/ChannelSelect'
-import { CheckboxCard, EmptyState, ErrorNote, Field, GameSelect, Mono, PageSkeleton } from '../components/common'
+import { CheckboxCard, EmptyState, ErrorNote, Field, GameSelect, Meta, PageSkeleton } from '../components/common'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '../components/ui/dropdown-menu'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
@@ -86,7 +86,10 @@ export function Templates() {
           {templates.map(t => (
             <Card key={t.id} className="gap-4">
               <CardHeader>
-                <CardTitle className="truncate">{t.label}</CardTitle>
+                <CardTitle className="flex items-center gap-2">
+                  <span className="truncate">{t.label}</span>
+                  {t.isDefault && <Badge variant="outline" className="font-normal text-muted-foreground" title="/party host uses this one when no template is named">Default</Badge>}
+                </CardTitle>
                 <CardDescription className="truncate">
                   {t.name ? t.name : <span className="italic">Title defaults to the host's name</span>}
                 </CardDescription>
@@ -96,32 +99,31 @@ export function Templates() {
                       <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${t.label}`}><Ellipsis /></Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem onSelect={() => setModal({ kind: 'edit', t })}><Pencil />Edit</DropdownMenuItem>
-                      <DropdownMenuSeparator />
                       <DropdownMenuItem variant="destructive" onSelect={() => remove(t)}><Trash2 />Delete</DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </CardAction>
               </CardHeader>
               <CardContent className="flex-1 space-y-3">
-                <div className="flex flex-wrap gap-1.5">
-                  {t.isDefault && <Badge variant="primary">Default for /party host</Badge>}
-                  <Badge variant="outline">{t.game}</Badge>
-                  <Badge variant="secondary"><Users />Cap {t.maxSize}</Badge>
-                  {t.voiceChannelId && <Badge variant="secondary"><Mic />{voiceName(t.voiceChannelId) ?? 'Voice'}</Badge>}
-                  {t.banlist && <Badge variant="warning"><Ban />Banlist</Badge>}
-                  {t.rulesRequired && <Badge variant="primary"><ShieldCheck />Rules check</Badge>}
-                  {t.hostMode === 'unclaimed' && <Badge variant="secondary">Starts unclaimed</Badge>}
-                  {t.channelId && <Badge variant="secondary"><Hash />{textName(t.channelId) ?? 'Channel'}</Badge>}
-                </div>
+                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+                  <dt className="text-muted-foreground">Game</dt><dd className="truncate">{t.game}</dd>
+                  <dt className="text-muted-foreground">Players</dt><dd>{t.maxSize}</dd>
+                  {t.voiceChannelId && <><dt className="text-muted-foreground">Voice</dt><dd className="truncate">{voiceName(t.voiceChannelId) ?? 'Unknown channel'}</dd></>}
+                  {t.channelId && <><dt className="text-muted-foreground">Posts in</dt><dd className="truncate">#{textName(t.channelId) ?? 'unknown'}</dd></>}
+                </dl>
+                <Meta
+                  className="text-xs"
+                  items={[
+                    t.rulesRequired && <><ShieldCheck className="size-3.5" />Rules check</>,
+                    t.hostMode === 'unclaimed' && 'Starts unclaimed',
+                    t.banlist && <><Ban className="size-3.5" />Banlist</>,
+                  ]}
+                />
                 {t.description && <p className="line-clamp-3 text-sm whitespace-pre-line text-muted-foreground">{t.description}</p>}
               </CardContent>
-              <CardFooter className="justify-between gap-2 border-t [.border-t]:pt-4">
-                <Mono>{t.id}</Mono>
-                <div className="flex gap-2">
-                  <Button variant="outline" size="sm" onClick={() => setModal({ kind: 'edit', t })}><Pencil />Edit</Button>
-                  <Button size="sm" onClick={() => setModal({ kind: 'apply', t })}><Play />Use template</Button>
-                </div>
+              <CardFooter className="justify-end gap-2 border-t [.border-t]:pt-4">
+                <Button variant="ghost" size="sm" onClick={() => setModal({ kind: 'edit', t })}>Edit</Button>
+                <Button variant="outline" size="sm" onClick={() => setModal({ kind: 'apply', t })}>Use template</Button>
               </CardFooter>
             </Card>
           ))}

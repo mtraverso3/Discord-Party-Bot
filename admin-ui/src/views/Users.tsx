@@ -1,5 +1,5 @@
 import {
-  ArrowLeft, ChevronRight, Clock, Crown, Gamepad2, NotebookPen, Pencil, Search, Swords, Trash2, TriangleAlert, UserSearch, UserX,
+  ArrowLeft, ChevronRight, Clock, NotebookPen, Pencil, Search, Swords, Trash2, TriangleAlert, UserSearch, UserX,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
@@ -12,7 +12,7 @@ import { useConfirm } from '../components/Confirm'
 import { Avatar } from '../components/Avatar'
 import { GameList } from '../components/GameList'
 import { UserPicker, type UserPickerHandle } from '../components/UserPicker'
-import { CopyId, CountPill, EmptyState, ErrorNote, MiniStat, Mono, PageSkeleton, SectionSkeleton, StatusDot } from '../components/common'
+import { CopyId, CountPill, EmptyState, ErrorNote, MiniStat, PageSkeleton, SectionSkeleton, StatusDot } from '../components/common'
 import { Alert, AlertDescription } from '../components/ui/alert'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
@@ -170,7 +170,7 @@ function Overview({ u, avatar, history, gamesCount }: {
       </CardHeader>
       <CardContent className="space-y-4">
         <PartyState u={u} />
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-4 border-t pt-4 sm:grid-cols-4">
           <MiniStat label="Parties joined" value={joined} />
           <MiniStat label="Parties hosted" value={owned} />
           <MiniStat label="Games played" value={gamesCount} />
@@ -401,19 +401,19 @@ function HistoryRow({ s }: { s: UserHistorySession }) {
       onClick={() => { location.hash = '#/history/' + s.historyId }}
     >
       <div className="flex min-w-0 flex-1 basis-56 items-center gap-3">
-        <Badge variant={active ? 'success' : 'outline'} className="w-16 justify-center"><StatusDot />{active ? 'Active' : 'Ended'}</Badge>
         <div className="min-w-0">
-          <div className="truncate text-sm font-medium">{s.name}</div>
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="truncate">{s.game}</span>
-            <span>·</span>
-            <Mono>{s.partyId}</Mono>
+          <div className="flex items-center gap-2">
+            <span className="truncate text-sm font-medium">{s.name}</span>
+            {active && <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-success"><StatusDot />Active</span>}
           </div>
+          <div className="truncate text-xs text-muted-foreground">{s.game}</div>
         </div>
       </div>
       <div className="flex items-center gap-2">
-        {s.wasOwner ? <Badge variant="warning"><Crown />Host</Badge> : <Badge variant="secondary"><Swords />Member</Badge>}
-        {s.gameCount > 0 && <Badge variant="primary"><Gamepad2 />{s.gameCount}</Badge>}
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {s.wasOwner ? 'Host' : 'Member'}
+          {s.gameCount > 0 && <> · {s.gameCount} {s.gameCount === 1 ? 'game' : 'games'}</>}
+        </span>
         <span className="inline-flex w-28 items-center justify-end gap-1 text-xs whitespace-nowrap text-muted-foreground" title={fmtAbs(s.firstSeenAt)}>
           <Clock className="size-3.5" />{ago(s.firstSeenAt)}
         </span>
