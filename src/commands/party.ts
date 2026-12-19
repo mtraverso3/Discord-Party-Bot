@@ -364,10 +364,10 @@ async function list(c: CommandContext<AppEnv>, guildId: string) {
   }
 
   const lines = all.map(party => {
-    const status = party.isClosed ? 'closed' : party.members.length >= party.maxSize ? 'full' : 'open'
+    const status = party.isClosed ? '🔒' : party.members.length >= party.maxSize ? '🟡' : '🟢'
     const queueNote = party.queue.length > 0 ? ` · ${party.queue.length} queued` : ''
     const hostNote = parties.isUnclaimed(party) ? ' · unclaimed' : ''
-    return `**${party.name}** \`${party.id}\` · ${party.game} · ${party.members.length}/${party.maxSize} ${status}${queueNote}${hostNote}`
+    return `${status} **${party.name}** \`${party.id}\` · ${party.game} · ${party.members.length}/${party.maxSize}${queueNote}${hostNote}`
   })
 
   return c.followup({
@@ -375,7 +375,7 @@ async function list(c: CommandContext<AppEnv>, guildId: string) {
       title: 'Active Parties',
       description: joinWithin(lines, EMBED_DESCRIPTION_MAX),
       color: 0x5865f2,
-      footer: { text: 'Join with /party join <name or ID>' },
+      footer: { text: 'Join with /party join <name or ID> · 🟢 open · 🟡 full · 🔒 closed' },
     }],
     flags: 64,
   })

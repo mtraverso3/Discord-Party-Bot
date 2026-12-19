@@ -99,7 +99,7 @@ export async function handleAwayButton(c: ComponentContext<AppEnv>) {
       await trySyncEmbed(c.env, result.data)
 
       const msg = result.away
-        ? "You're marked as away. Press **Away** again when you're back."
+        ? "You're marked as away 💤. Press **💤 Away** again when you're back."
         : "You're no longer marked as away."
       return c.followup({ content: msg, flags: 64 })
     } catch (e) {
