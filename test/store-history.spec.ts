@@ -69,7 +69,7 @@ describe('party history', () => {
     await parties.joinParty(env.DB, guildId, party.id, user('a'))
     await parties.closeParty(env.DB, guildId, party.id, 'owner')
     await parties.openParty(env.DB, guildId, party.id, 'owner')
-    await parties.updateParty(env.DB, guildId, party.id, { requesterId: 'owner', game: 'Valorant' })
+    await parties.updateParty(env.DB, guildId, party.id, { actor: 'owner', game: 'Valorant' })
     await parties.promoteOwner(env.DB, guildId, party.id, 'owner', 'a')
 
     const kinds = (await events(guildId, party.id)).map(e => e.event)
@@ -77,6 +77,32 @@ describe('party history', () => {
     expect(kinds).toContain('opened')
     expect(kinds).toContain('game_changed')
     expect(kinds).toContain('owner_changed')
+  })
+
+  it('records the host as the actor of their own changes', async () => {
+    const { guildId, party } = await makeParty()
+    await parties.closeParty(env.DB, guildId, party.id, 'owner')
+    const closed = (await events(guildId, party.id)).find(e => e.event === 'closed')
+    expect(closed).toMatchObject({ userId: 'owner', displayName: 'OWNER' })
+    expect(closed?.detail).toBeUndefined()
+  })
+
+  it('records a dashboard admin, not the host, as the actor of their changes', async () => {
+    const { guildId, party } = await makeParty()
+    const admin = { kind: 'dashboard' as const, userId: '900000000000000001', name: 'Mod' }
+    await parties.closeParty(env.DB, guildId, party.id, admin)
+    await parties.openParty(env.DB, guildId, party.id, admin)
+    await parties.setBanlist(env.DB, guildId, party.id, admin, 'Ahri\nZed')
+    await parties.updateParty(env.DB, guildId, party.id, { actor: admin, game: 'Valorant' })
+
+    const ev = await events(guildId, party.id)
+    for (const kind of ['closed', 'opened', 'banlist_set', 'game_changed'] as const) {
+      const e = ev.find(x => x.event === kind)
+      expect(e, kind).toMatchObject({ userId: admin.userId, displayName: 'Mod' })
+      expect(e?.detail?.['via'], kind).toBe('dashboard')
+    }
+    expect(ev.find(e => e.event === 'banlist_set')?.detail?.['count']).toBe(2)
+    expect(ev.find(e => e.event === 'game_changed')?.detail).toMatchObject({ from: 'Other', to: 'Valorant' })
   })
 
   it('closes the session with a reason on disband, preserving the log', async () => {

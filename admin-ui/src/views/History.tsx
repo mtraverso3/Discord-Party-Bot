@@ -276,6 +276,7 @@ function Timeline({ events }: { events: HistoryEvent[] }) {
                   <div className="flex flex-wrap items-baseline gap-x-1.5 text-sm">
                     {e.displayName && <span className="font-medium">{e.displayName}</span>}
                     <span className={e.displayName ? 'text-muted-foreground' : 'font-medium'}>{EVENT_LABEL[e.event] ?? e.event}</span>
+                    {e.detail?.via === 'dashboard' && <span className="text-muted-foreground">from the dashboard</span>}
                     {detail && <Badge variant="outline" className="ml-0.5">{detail}</Badge>}
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground" title={fmtAbs(e.ts)}>{ago(e.ts)} · {fmtAbs(e.ts)}</div>

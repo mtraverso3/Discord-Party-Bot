@@ -543,7 +543,7 @@ async function editFromModal(
     }
 
     const result = await parties.updateParty(env.DB, guildId, partyId, {
-      requesterId: userId,
+      actor: userId,
       name: fields.name,
       description: fields.description,
       maxSize: Number(fields.capacity),

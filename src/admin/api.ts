@@ -1,5 +1,5 @@
 import { rulesAccess, rulesErrorMessage } from '../lib/rules'
-import type { AppBindings } from '../types'
+import type { AppBindings, DashboardActor } from '../types'
 import { repostPartyEmbed, tryMarkDisbanded, trySyncEmbed } from '../lib/party'
 import * as parties from '../store/parties'
 import { IGN_MAX, getIgnMap, getUserIgn, getUserProfile, saveUserIgn } from '../store/profiles'
@@ -154,6 +154,18 @@ async function handleAdminApiInner(req: Request, env: AppBindings, url: URL, ema
     ? await req.json<any>().catch(() => ({}))
     : {}
 
+  // Changes are made, and recorded in party history and the audit log, as the
+  // admin who made them.
+  const mutating = method !== 'GET' && method !== 'HEAD'
+  const actorName = mutating && identity.userId && guildId
+    ? (await getAdminDisplayName(env.DB, guildId, identity.userId).catch(() => null)) || undefined
+    : undefined
+  const actor: DashboardActor = {
+    kind: 'dashboard',
+    ...(identity.userId ? { userId: identity.userId } : {}),
+    name: actorName ?? email ?? identity.userId ?? 'Dashboard',
+  }
+
   const route = async (): Promise<Response> => {
     if (path.startsWith('/rules/')) return handleRulesAdmin(req, env, guildId!, path, email || identity.userId || 'Dashboard')
     if (path === '/me' && method === 'GET') return await meRoute(env, identity, email)
@@ -204,30 +216,30 @@ async function handleAdminApiInner(req: Request, env: AppBindings, url: URL, ema
       const G = guildId!
 
       if (sub === '' && method === 'GET')    return await getOne(env, G, partyId)
-      if (sub === '' && method === 'PATCH')  return await patchOne(env, G, partyId, body)
+      if (sub === '' && method === 'PATCH')  return await patchOne(env, G, partyId, actor, body)
       if (sub === '' && method === 'DELETE') return await disbandOne(env, G, partyId)
-      if (sub === '/close' && method === 'POST') return await closeOne(env, G, partyId)
-      if (sub === '/open'  && method === 'POST') return await openOne(env, G, partyId)
+      if (sub === '/close' && method === 'POST') return await closeOne(env, G, partyId, actor)
+      if (sub === '/open'  && method === 'POST') return await openOne(env, G, partyId, actor)
       if (sub === '/bump'  && method === 'POST') return await bumpOne(env, G, partyId, body)
       if (sub === '/voice' && method === 'GET')  return await voiceStatus(env, G, partyId)
       if (sub === '/games' && method === 'GET')  return await partyGames(env, G, partyId)
-      if (sub === '/banlist' && method === 'PATCH') return await setBanlistRoute(env, G, partyId, body)
-      if (sub === '/members' && method === 'POST') return await addMember(env, G, partyId, body)
+      if (sub === '/banlist' && method === 'PATCH') return await setBanlistRoute(env, G, partyId, actor, body)
+      if (sub === '/members' && method === 'POST') return await addMember(env, G, partyId, actor, body)
 
       const mm = sub.match(/^\/members\/([^/]+)(\/.*)?$/)
       if (mm) {
         const userId = mm[1]!
         const op = mm[2] ?? ''
-        if (op === '' && method === 'DELETE') return await removeMemberRoute(env, G, partyId, userId)
-        if (op === '/approve' && method === 'POST') return await approveQueuedRoute(env, G, partyId, userId)
-        if (op === '/promote' && method === 'POST') return await promoteMemberRoute(env, G, partyId, userId)
+        if (op === '' && method === 'DELETE') return await removeMemberRoute(env, G, partyId, actor, userId)
+        if (op === '/approve' && method === 'POST') return await approveQueuedRoute(env, G, partyId, actor, userId)
+        if (op === '/promote' && method === 'POST') return await promoteMemberRoute(env, G, partyId, actor, userId)
       }
 
       const qmv = sub.match(/^\/queue\/([^/]+)\/move$/)
-      if (qmv && method === 'POST') return await moveQueuedRoute(env, G, partyId, qmv[1]!, body)
+      if (qmv && method === 'POST') return await moveQueuedRoute(env, G, partyId, actor, qmv[1]!, body)
 
       const qm = sub.match(/^\/queue\/([^/]+)$/)
-      if (qm && method === 'DELETE') return await denyQueuedRoute(env, G, partyId, qm[1]!)
+      if (qm && method === 'DELETE') return await denyQueuedRoute(env, G, partyId, actor, qm[1]!)
     }
 
     const um = path.match(/^\/users\/([^/]+)(\/.*)?$/)
@@ -254,7 +266,7 @@ async function handleAdminApiInner(req: Request, env: AppBindings, url: URL, ema
 
   // Central audit trail: every successful mutation, attributed to the admin
   // and described from the state just before and the response just after.
-  const audited = !!guildId && method !== 'GET' && method !== 'HEAD'
+  const audited = !!guildId && mutating
   const before = audited ? await snapshotForAudit(env, guildId!, method, path) : {}
   // The rules routes read their own body, so keep a copy for the description.
   const auditBody = audited && path.startsWith('/rules/')
@@ -266,9 +278,6 @@ async function handleAdminApiInner(req: Request, env: AppBindings, url: URL, ema
     if (audited && res.status < 400) {
       const result = await res.clone().json<any>().catch(() => undefined)
       const described = await describeAdminAction({ env, guildId: guildId!, method, path, body: auditBody, before, result })
-      const actorName = identity.userId
-        ? (await getAdminDisplayName(env.DB, guildId!, identity.userId).catch(() => null)) || undefined
-        : undefined
       await recordAudit(env.DB, guildId!, {
         ts: Date.now(), email, method, path, source: 'dashboard',
         actorId: identity.userId, actorName, ...described,
@@ -450,7 +459,7 @@ async function getOne(env: AppBindings, guildId: string, partyId: string): Promi
   return party ? json(party) : json({ error: 'Party not found' }, 404)
 }
 
-async function patchOne(env: AppBindings, guildId: string, partyId: string, body: any): Promise<Response> {
+async function patchOne(env: AppBindings, guildId: string, partyId: string, actor: DashboardActor, body: any): Promise<Response> {
   const party = await parties.getParty(env.DB, guildId, partyId)
   if (!party) return json({ error: 'Party not found' }, 404)
   const channel = await checkGuildChannels(env, guildId, [{ id: body.voiceChannelId, kind: 'voice' }])
@@ -462,9 +471,8 @@ async function patchOne(env: AppBindings, guildId: string, partyId: string, body
     ignMap = await getIgnMap(env.DB, ids, body.game)
   }
 
-  // Admin acts as the party's current owner, so the owner-only checks pass.
   const result = await parties.updateParty(env.DB, guildId, partyId, {
-    requesterId: party.ownerId,
+    actor,
     name: body.name,
     description: body.description,
     maxSize: body.maxSize,
@@ -474,9 +482,8 @@ async function patchOne(env: AppBindings, guildId: string, partyId: string, body
     ignMap,
   }, rulesAccess(env))
 
-  if (result.status === 'not_found') return json({ error: 'Party not found' }, 404)
   if (result.status === 'invalid') return json({ error: result.message }, 400)
-  if (result.status === 'unauthorized') return json({ error: 'update failed' }, 500)
+  if (result.status !== 'updated') return json({ error: 'Party not found' }, 404)
 
   await trySyncEmbed(env, result.data)
   return json(result.data)
@@ -655,11 +662,11 @@ async function deleteNoteRoute(env: AppBindings, guildId: string, noteId: number
   return ok ? json({ status: 'deleted' }) : json({ error: 'Note not found' }, 404)
 }
 
-async function moveQueuedRoute(env: AppBindings, guildId: string, partyId: string, userId: string, body: any): Promise<Response> {
+async function moveQueuedRoute(
+  env: AppBindings, guildId: string, partyId: string, actor: DashboardActor, userId: string, body: any,
+): Promise<Response> {
   const direction = body.direction === 'up' ? 'up' : 'down'
-  const party = await parties.getParty(env.DB, guildId, partyId)
-  if (!party) return json({ error: 'Party not found' }, 404)
-  const result = await parties.moveQueued(env.DB, guildId, partyId, party.ownerId, userId, direction)
+  const result = await parties.moveQueued(env.DB, guildId, partyId, actor, userId, direction)
   if (result.status === 'not_found') return json({ error: 'Party not found' }, 404)
   if (result.status === 'not_queued') return json({ error: 'Not in queue' }, 404)
   if (result.status === 'moved') await trySyncEmbed(env, result.data)
@@ -681,34 +688,31 @@ async function clearAllParties(env: AppBindings, guildId: string): Promise<Respo
   return json({ status: 'cleared', count: cleared.length })
 }
 
-async function closeOne(env: AppBindings, guildId: string, partyId: string): Promise<Response> {
-  const party = await parties.getParty(env.DB, guildId, partyId)
-  if (!party) return json({ error: 'Party not found' }, 404)
-  const result = await parties.closeParty(env.DB, guildId, partyId, party.ownerId)
+async function closeOne(env: AppBindings, guildId: string, partyId: string, actor: DashboardActor): Promise<Response> {
+  const result = await parties.closeParty(env.DB, guildId, partyId, actor)
+  if (result.status === 'not_found') return json({ error: 'Party not found' }, 404)
   if (result.status === 'already_closed') return json({ error: 'already closed' }, 400)
   if (result.status === 'unclaimed') return json({ error: "An unclaimed party can't be closed. Give it a host first." }, 400)
   await trySyncEmbed(env, result.data)
   return json(result.data)
 }
 
-async function openOne(env: AppBindings, guildId: string, partyId: string): Promise<Response> {
-  const party = await parties.getParty(env.DB, guildId, partyId)
-  if (!party) return json({ error: 'Party not found' }, 404)
-  const result = await parties.openParty(env.DB, guildId, partyId, party.ownerId, rulesAccess(env))
+async function openOne(env: AppBindings, guildId: string, partyId: string, actor: DashboardActor): Promise<Response> {
+  const result = await parties.openParty(env.DB, guildId, partyId, actor, rulesAccess(env))
+  if (result.status === 'not_found') return json({ error: 'Party not found' }, 404)
   if (result.status === 'already_open') return json({ error: 'already open' }, 400)
   await trySyncEmbed(env, result.data)
   return json(result.data)
 }
 
-async function setBanlistRoute(env: AppBindings, guildId: string, partyId: string, body: any): Promise<Response> {
-  const party = await parties.getParty(env.DB, guildId, partyId)
-  if (!party) return json({ error: 'Party not found' }, 404)
-  const result = await parties.setBanlist(env.DB, guildId, partyId, party.ownerId, (body.banlist ?? '').toString())
+async function setBanlistRoute(env: AppBindings, guildId: string, partyId: string, actor: DashboardActor, body: any): Promise<Response> {
+  const result = await parties.setBanlist(env.DB, guildId, partyId, actor, (body.banlist ?? '').toString())
+  if (result.status !== 'updated') return json({ error: 'Party not found' }, 404)
   await trySyncEmbed(env, result.data)
   return json(result.data)
 }
 
-async function addMember(env: AppBindings, guildId: string, partyId: string, body: any): Promise<Response> {
+async function addMember(env: AppBindings, guildId: string, partyId: string, actor: DashboardActor, body: any): Promise<Response> {
   const targetId = (body.userId ?? '').toString().trim()
   if (!targetId) return json({ error: 'userId required' }, 400)
 
@@ -724,7 +728,7 @@ async function addMember(env: AppBindings, guildId: string, partyId: string, bod
   if (!member?.user) return json({ error: 'User not in this guild' }, 404)
 
   const ign = await getUserIgn(env.DB, targetId, party.game)
-  const result = await parties.forceAdd(env.DB, guildId, partyId, party.ownerId, {
+  const result = await parties.forceAdd(env.DB, guildId, partyId, actor, {
     userId: targetId,
     username: member.user.username,
     displayName: member.nick ?? member.user.global_name ?? member.user.username,
@@ -740,10 +744,8 @@ async function addMember(env: AppBindings, guildId: string, partyId: string, bod
   return json(result.data)
 }
 
-async function removeMemberRoute(env: AppBindings, guildId: string, partyId: string, userId: string): Promise<Response> {
-  const party = await parties.getParty(env.DB, guildId, partyId)
-  if (!party) return json({ error: 'Party not found' }, 404)
-  const result = await parties.removeMember(env.DB, guildId, partyId, party.ownerId, userId, rulesAccess(env))
+async function removeMemberRoute(env: AppBindings, guildId: string, partyId: string, actor: DashboardActor, userId: string): Promise<Response> {
+  const result = await parties.removeMember(env.DB, guildId, partyId, actor, userId, rulesAccess(env))
   if (result.status === 'not_found') return json({ error: 'Party not found' }, 404)
   if (result.status === 'is_owner') return json({ error: "Can't remove the host. Make someone else the host first." }, 400)
   if (result.status === 'not_in')   return json({ error: 'Not in party' }, 404)
@@ -751,10 +753,8 @@ async function removeMemberRoute(env: AppBindings, guildId: string, partyId: str
   return json(result.data)
 }
 
-async function approveQueuedRoute(env: AppBindings, guildId: string, partyId: string, userId: string): Promise<Response> {
-  const party = await parties.getParty(env.DB, guildId, partyId)
-  if (!party) return json({ error: 'Party not found' }, 404)
-  const result = await parties.approveQueued(env.DB, guildId, partyId, party.ownerId, userId, rulesAccess(env))
+async function approveQueuedRoute(env: AppBindings, guildId: string, partyId: string, actor: DashboardActor, userId: string): Promise<Response> {
+  const result = await parties.approveQueued(env.DB, guildId, partyId, actor, userId, rulesAccess(env))
   if (result.status === 'not_found') return json({ error: 'Party not found' }, 404)
   if (result.status === 'not_queued') return json({ error: 'Not in queue' }, 404)
   if (result.status === 'full')       return json({ error: 'Party is full' }, 400)
@@ -762,20 +762,16 @@ async function approveQueuedRoute(env: AppBindings, guildId: string, partyId: st
   return json(result.data)
 }
 
-async function denyQueuedRoute(env: AppBindings, guildId: string, partyId: string, userId: string): Promise<Response> {
-  const party = await parties.getParty(env.DB, guildId, partyId)
-  if (!party) return json({ error: 'Party not found' }, 404)
-  const result = await parties.denyQueued(env.DB, guildId, partyId, party.ownerId, userId)
+async function denyQueuedRoute(env: AppBindings, guildId: string, partyId: string, actor: DashboardActor, userId: string): Promise<Response> {
+  const result = await parties.denyQueued(env.DB, guildId, partyId, actor, userId)
   if (result.status === 'not_found') return json({ error: 'Party not found' }, 404)
   if (result.status === 'not_queued') return json({ error: 'Not in queue' }, 404)
   await trySyncEmbed(env, result.data)
   return json(result.data)
 }
 
-async function promoteMemberRoute(env: AppBindings, guildId: string, partyId: string, userId: string): Promise<Response> {
-  const party = await parties.getParty(env.DB, guildId, partyId)
-  if (!party) return json({ error: 'Party not found' }, 404)
-  const result = await parties.promoteOwner(env.DB, guildId, partyId, party.ownerId, userId, rulesAccess(env))
+async function promoteMemberRoute(env: AppBindings, guildId: string, partyId: string, actor: DashboardActor, userId: string): Promise<Response> {
+  const result = await parties.promoteOwner(env.DB, guildId, partyId, actor, userId, rulesAccess(env))
   if (result.status === 'not_found') return json({ error: 'Party not found' }, 404)
   if (result.status === 'already_owner') return json({ error: 'Already the host' }, 400)
   if (result.status === 'not_in')        return json({ error: 'Not in party' }, 404)

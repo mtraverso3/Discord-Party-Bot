@@ -241,7 +241,7 @@ async function setPartyGame(req: Request, env: AppBindings): Promise<Response> {
   const ignMap = await getIgnMap(env.DB, ids, game)
 
   const result = await parties.updateParty(env.DB, rec.guildId, partyId, {
-    requesterId: rec.userId,
+    actor: rec.userId,
     game,
     ignMap,
   }, rulesAccess(env))
