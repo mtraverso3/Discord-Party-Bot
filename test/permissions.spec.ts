@@ -3,9 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   actorFromInteraction, actorFromUser, can, defaultState, permissionsFor, sanitizeState, type Actor,
 } from '../src/lib/permissions'
-import {
-  applyLegacyAccessSettings, getGuildPermissions, legacyAccessSettings, setGuildPermission,
-} from '../src/store/permissions'
+import { getGuildPermissions, setGuildPermission } from '../src/store/permissions'
 import { addAdmin } from '../src/store/adminAuth'
 
 let seq = 0
@@ -186,30 +184,5 @@ describe('sanitizing', () => {
     const perms = await getGuildPermissions(env.DB, guild())
     expect(perms['party.host']).toEqual(defaultState('party.host'))
     expect(perms['party.claim']).toEqual({ audience: 'everyone', grants: [] })
-  })
-})
-
-describe('the Settings page fields', () => {
-  it('map onto permissions and back', async () => {
-    const g = guild()
-    await applyLegacyAccessSettings(env.DB, g, {
-      partyBumpers: [USER], clientInviters: [OTHER], claimPolicy: 'members', hostPolicy: 'anyone',
-    }, 'test')
-    expect(legacyAccessSettings(await getGuildPermissions(env.DB, g))).toEqual({
-      partyBumpers: [USER], clientInviters: [OTHER], claimPolicy: 'members', hostPolicy: 'anyone',
-    })
-    await applyLegacyAccessSettings(env.DB, g, { claimPolicy: 'hosts', hostPolicy: 'hosts' }, 'test')
-    expect(legacyAccessSettings(await getGuildPermissions(env.DB, g))).toMatchObject({ claimPolicy: 'hosts', hostPolicy: 'hosts' })
-  })
-
-  it('editing the member list leaves role grants alone', async () => {
-    const g = guild()
-    await setGuildPermission(env.DB, g, 'party.bump', {
-      audience: 'granted', grants: [{ type: 'role', id: ROLE }, { type: 'user', id: USER }],
-    }, 'test')
-    await applyLegacyAccessSettings(env.DB, g, { partyBumpers: [OTHER] }, 'test')
-    expect((await getGuildPermissions(env.DB, g))['party.bump'].grants).toEqual([
-      { type: 'role', id: ROLE }, { type: 'user', id: OTHER },
-    ])
   })
 })

@@ -282,13 +282,6 @@ describe('guild game list', () => {
     expect(s.maxParties).toBe(7)
   })
 
-  it('sets who can use /party host, refusing unknown values', async () => {
-    expect((await patch('gg5', { hostPolicy: 'everyone' })).status).toBe(400)
-    const s = await (await patch('gg5', { hostPolicy: 'anyone' })).json<any>()
-    expect(s.hostPolicy).toBe('anyone')
-    expect(s.claimPolicy).toBe('anyone')
-  })
-
   it('drops a removed custom game from the disabled list too', async () => {
     await patch('gg2', { customGames: ['Deadlock'], disabledGames: ['Deadlock'] })
     const s = await (await patch('gg2', { customGames: [] })).json<any>()

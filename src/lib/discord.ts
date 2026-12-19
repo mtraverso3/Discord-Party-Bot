@@ -265,3 +265,75 @@ export async function getUserVoiceChannel(
   const state = await res.json<{ channel_id?: string | null }>()
   return state.channel_id ?? null
 }
+// ── Roles, for permission grants ────────────────────────────────────────────
+
+export interface GuildRole {
+  id: string
+  name: string
+  color: number
+  position: number
+  managed: boolean
+  permissions: string
+}
+
+export interface GuildRoleInfo {
+  ownerId: string
+  roles: GuildRole[]
+}
+
+const ROLES_CACHE_TTL_SECONDS = 5 * 60
+const MEMBER_ROLES_CACHE_TTL_SECONDS = 60
+
+/**
+ * The guild's owner and roles (including @everyone, whose ID is the guild's),
+ * from one `GET /guilds/{id}`. Cached for five minutes; failures aren't cached.
+ */
+export async function getGuildRoleInfo(token: string, guildId: string): Promise<GuildRoleInfo> {
+  const cacheKey = new Request(`https://cache.partybot.internal/roles/${guildId}`)
+  const cache = await caches.open('guild-roles')
+  const hit = await cache.match(cacheKey).catch(() => null)
+  if (hit) return hit.json<GuildRoleInfo>()
+
+  const res = await discordFetch(token, `/guilds/${seg(guildId)}`)
+  if (!res.ok) throw new Error(`getGuild failed: ${res.status}`)
+  const guild = await res.json<any>()
+  const info: GuildRoleInfo = {
+    ownerId: String(guild.owner_id ?? ''),
+    roles: (Array.isArray(guild.roles) ? guild.roles : []).map((r: any) => ({
+      id: String(r.id),
+      name: String(r.name ?? ''),
+      color: Number(r.color) || 0,
+      position: Number(r.position) || 0,
+      managed: r.managed === true,
+      permissions: String(r.permissions ?? '0'),
+    })),
+  }
+  await cache.put(cacheKey, Response.json(info, {
+    headers: { 'Cache-Control': `max-age=${ROLES_CACHE_TTL_SECONDS}` },
+  })).catch(() => {})
+  return info
+}
+
+/**
+ * A member's role IDs, cached for a minute: the desktop client polls, and a
+ * role taken away should stop counting soon after. Null when they aren't in
+ * the guild (or Discord can't say); failures aren't cached.
+ */
+export async function getMemberRoleIds(token: string, guildId: string, userId: string): Promise<string[] | null> {
+  const cacheKey = new Request(`https://cache.partybot.internal/member-roles/${guildId}/${userId}`)
+  const cache = await caches.open('member-roles')
+  const hit = await cache.match(cacheKey).catch(() => null)
+  if (hit) return hit.json<string[]>()
+
+  const res = await discordFetch(token, `/guilds/${seg(guildId)}/members/${seg(userId)}`)
+  if (!res.ok) {
+    await res.body?.cancel()
+    return null
+  }
+  const member = await res.json<{ roles?: unknown }>()
+  const roles = Array.isArray(member.roles) ? member.roles.filter((r): r is string => typeof r === 'string') : []
+  await cache.put(cacheKey, Response.json(roles, {
+    headers: { 'Cache-Control': `max-age=${MEMBER_ROLES_CACHE_TTL_SECONDS}` },
+  })).catch(() => {})
+  return roles
+}

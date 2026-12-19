@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test'
 import { describe, expect, it } from 'vitest'
-import { getGuildPermissions, legacyAccessSettings } from '../src/store/permissions'
+import { getGuildPermissions } from '../src/store/permissions'
+import type { PermissionKey, PermissionState } from '../src/lib/permissions'
 
 // Re-runs migration 0023's data copy over guild_settings rows written in the
 // old shape, and checks every server keeps exactly the access it had.
@@ -36,18 +37,28 @@ describe('migration 0023', () => {
       await env.DB.prepare(q).run()
     }
 
-    const after = async (g: string) => legacyAccessSettings(await getGuildPermissions(env.DB, g))
+    // What the old Settings fields read as, from the new tables.
+    const users = (s: PermissionState) => s.grants.filter(g => g.type === 'user').map(g => g.id)
+    const after = async (g: string) => {
+      const p: Record<PermissionKey, PermissionState> = await getGuildPermissions(env.DB, g)
+      return {
+        partyBumpers: users(p['party.bump']),
+        clientInviters: users(p['client.invite']),
+        claim: p['party.claim'].audience,
+        hostCommand: p['party.host_command'].audience,
+      }
+    }
     expect(await after('840000000000000001')).toEqual({
-      partyBumpers: [], clientInviters: [], claimPolicy: 'anyone', hostPolicy: 'hosts',
+      partyBumpers: [], clientInviters: [], claim: 'everyone', hostCommand: 'granted',
     })
     expect(await after('840000000000000002')).toEqual({
       partyBumpers: ['840000000000000101', '840000000000000102'],
       clientInviters: ['840000000000000103'],
-      claimPolicy: 'members',
-      hostPolicy: 'anyone',
+      claim: 'members',
+      hostCommand: 'everyone',
     })
     expect(await after('840000000000000003')).toEqual({
-      partyBumpers: [], clientInviters: [], claimPolicy: 'hosts', hostPolicy: 'hosts',
+      partyBumpers: [], clientInviters: [], claim: 'granted', hostCommand: 'granted',
     })
 
     // Servers on the defaults get no rows at all.

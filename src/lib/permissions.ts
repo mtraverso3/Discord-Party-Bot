@@ -14,6 +14,8 @@
 import type { AppBindings } from '../types'
 import { isAdmin } from '../store/adminAuth'
 import { getGuildPermissions } from '../store/permissions'
+import { getGuildRoleInfo, getMemberRoleIds } from './discord'
+import { log } from './telemetry'
 
 // ── Catalogue ────────────────────────────────────────────────────────────────
 
@@ -40,6 +42,14 @@ export const DISCORD_PERMS = {
 } as const
 export type DiscordPermName = keyof typeof DISCORD_PERMS
 
+export const DISCORD_PERM_LABELS: Record<DiscordPermName, string> = {
+  MANAGE_GUILD: 'Manage Server',
+  MANAGE_ROLES: 'Manage Roles',
+  MANAGE_CHANNELS: 'Manage Channels',
+  MANAGE_MESSAGES: 'Manage Messages',
+  MODERATE_MEMBERS: 'Timeout Members',
+}
+
 const ADMINISTRATOR = 0x8n
 
 export type PermissionKey =
@@ -54,6 +64,8 @@ interface PermissionDef {
   defaults: PermissionState
   /** Holders of these permissions have this one too. */
   impliedBy?: readonly PermissionKey[]
+  /** Who always has it besides full-access admins, for the dashboard. */
+  implicit?: string
 }
 
 export const PERMISSIONS: Record<PermissionKey, PermissionDef> = {
@@ -71,6 +83,7 @@ export const PERMISSIONS: Record<PermissionKey, PermissionDef> = {
     audiences: ['granted', 'everyone'],
     defaults: { audience: 'granted', grants: [] },
     impliedBy: ['party.host'],
+    implicit: 'Hosts',
   },
   'party.claim': {
     label: 'Claim parties',
@@ -79,13 +92,15 @@ export const PERMISSIONS: Record<PermissionKey, PermissionDef> = {
     audiences: ['everyone', 'members', 'granted'],
     defaults: { audience: 'everyone', grants: [] },
     impliedBy: ['party.host'],
+    implicit: 'Hosts',
   },
   'party.bump': {
     label: 'Bump parties',
-    description: "Bump a party they are in but don't own. Owners can always bump their own.",
+    description: "Bump a party they are in but don't own.",
     group: 'Parties',
     audiences: ['granted', 'everyone'],
     defaults: { audience: 'granted', grants: [] },
+    implicit: 'Party owner',
   },
   'party.clear': {
     label: 'Clear all parties',
@@ -100,6 +115,7 @@ export const PERMISSIONS: Record<PermissionKey, PermissionDef> = {
     group: 'Desktop client',
     audiences: ['granted', 'everyone'],
     defaults: { audience: 'granted', grants: [] },
+    implicit: 'Party owner',
   },
   'rules.moderate': {
     label: 'Moderate rules check',
@@ -176,11 +192,47 @@ export function actorFromUser(userId: string): Actor {
   return { userId, roleIds: [], perms: null }
 }
 
+const ALL_PERMISSIONS = (1n << 64n) - 1n
+
+/**
+ * A member looked up over the REST API: their roles, and the permission bits
+ * those roles add up to (the guild owner has them all). Falls back to an
+ * ID-only actor when Discord can't be reached.
+ */
+export async function actorFromMember(env: AppBindings, guildId: string, userId: string): Promise<Actor> {
+  try {
+    const [roleIds, info] = await Promise.all([
+      getMemberRoleIds(env.DISCORD_BOT_TOKEN, guildId, userId),
+      getGuildRoleInfo(env.DISCORD_BOT_TOKEN, guildId),
+    ])
+    if (!roleIds) return actorFromUser(userId)
+    if (info.ownerId === userId) return { userId, roleIds, perms: ALL_PERMISSIONS }
+    let perms = 0n
+    for (const role of info.roles) {
+      if (role.id !== guildId && !roleIds.includes(role.id)) continue   // @everyone's ID is the guild's
+      try { perms |= BigInt(role.permissions) } catch { /* skip a malformed role */ }
+    }
+    return { userId, roleIds, perms }
+  } catch (e) {
+    log.warn('permission member lookup failed', { guildId, userId, error: e })
+    return actorFromUser(userId)
+  }
+}
+
 function hasBit(perms: bigint | null, bit: bigint): boolean {
   return perms !== null && (perms & bit) === bit
 }
 
 // ── Checking ─────────────────────────────────────────────────────────────────
+
+/** Why someone has a permission. */
+export type Reason =
+  | { kind: 'administrator' }        // Discord Administrator
+  | { kind: 'dashboard_admin' }      // on this server's dashboard admin list
+  | { kind: 'everyone' }
+  | { kind: 'party_member' }
+  | { kind: 'grant'; grant: Grant }
+  | { kind: 'implied'; by: PermissionKey }
 
 export interface CheckContext {
   /** In the party's roster or queue (for the 'members' audience). */
@@ -213,6 +265,24 @@ export class PermissionChecker {
     return this.admin
   }
 
+  /** Why the actor has `key`, or null when they don't. */
+  async explain(key: PermissionKey, ctx: CheckContext = {}): Promise<Reason | null> {
+    if (hasBit(this.actor.perms, ADMINISTRATOR)) return { kind: 'administrator' }
+    const direct = this.reason(key, ctx)
+    if (direct) return direct
+    return await this.isFullAccess() ? { kind: 'dashboard_admin' } : null
+  }
+
+  /**
+   * Whether a role or Discord-permission grant could change the answer for
+   * `key`: then an actor known only by ID is worth looking up.
+   */
+  dependsOnMember(key: PermissionKey): boolean {
+    const def = PERMISSIONS[key]
+    return this.states[key].grants.some(g => g.type !== 'user')
+      || (def.impliedBy ?? []).some(k => this.dependsOnMember(k))
+  }
+
   async can(key: PermissionKey, ctx: CheckContext = {}): Promise<boolean> {
     if (hasBit(this.actor.perms, ADMINISTRATOR)) return true
     if (this.matches(key, ctx)) return true
@@ -221,12 +291,19 @@ export class PermissionChecker {
 
   /** Audience and grants only, including implying permissions; no admin lookup. */
   private matches(key: PermissionKey, ctx: CheckContext): boolean {
+    return this.reason(key, ctx) !== null
+  }
+
+  private reason(key: PermissionKey, ctx: CheckContext): Reason | null {
     const state = this.states[key]
-    if (state.audience === 'everyone') return true
-    if (state.audience === 'members' && ctx.isPartyMember) return true
-    if (state.grants.some(g => this.grantMatches(g))) return true
-    const def = PERMISSIONS[key]
-    return (def.impliedBy ?? []).some(k => this.matches(k, ctx))
+    if (state.audience === 'everyone') return { kind: 'everyone' }
+    if (state.audience === 'members' && ctx.isPartyMember) return { kind: 'party_member' }
+    const grant = state.grants.find(g => this.grantMatches(g))
+    if (grant) return { kind: 'grant', grant }
+    for (const k of PERMISSIONS[key].impliedBy ?? []) {
+      if (this.reason(k, ctx)) return { kind: 'implied', by: k }
+    }
+    return null
   }
 
   private grantMatches(g: Grant): boolean {
@@ -243,6 +320,18 @@ export class PermissionChecker {
 
 export async function permissionsFor(env: AppBindings, guildId: string, actor: Actor): Promise<PermissionChecker> {
   return new PermissionChecker(env, guildId, actor, await getGuildPermissions(env.DB, guildId))
+}
+
+/**
+ * One check for a user known only by ID (the desktop client). Their roles are
+ * looked up only when a role or Discord-permission grant could matter.
+ */
+export async function canUser(env: AppBindings, guildId: string, userId: string, key: PermissionKey): Promise<boolean> {
+  const states = await getGuildPermissions(env.DB, guildId)
+  const quick = new PermissionChecker(env, guildId, actorFromUser(userId), states)
+  const allowed = await quick.can(key)
+  if (allowed || !quick.dependsOnMember(key)) return allowed
+  return new PermissionChecker(env, guildId, await actorFromMember(env, guildId, userId), states).can(key)
 }
 
 /** One check, for call sites that make only one. */

@@ -71,14 +71,54 @@ export interface GuildSettings {
   defaultCap: number
   customGames: string[]
   disabledGames: string[]
-  clientInviters: string[]
-  partyBumpers: string[]
-  claimPolicy: ClaimPolicy
-  hostPolicy: HostPolicy
 }
 
-export type ClaimPolicy = 'anyone' | 'members' | 'hosts'
-export type HostPolicy = 'hosts' | 'anyone'
+export type Audience = 'everyone' | 'granted' | 'members'
+export type GrantType = 'role' | 'user' | 'discord_perm'
+
+export interface Grant {
+  type: GrantType
+  id: string
+  name?: string
+  color?: number
+  /** A role that no longer exists on the server. */
+  missing?: boolean
+}
+
+export interface Permission {
+  key: string
+  label: string
+  description: string
+  group: string
+  audiences: Audience[]
+  /** Who always has it besides admins, e.g. "Party owner". */
+  implicit: string | null
+  /** Labels of permissions that include this one. */
+  impliedBy: string[]
+  audience: Audience
+  grants: Grant[]
+}
+
+export interface PermissionsResponse {
+  permissions: Permission[]
+  discordPerms: { id: string; label: string }[]
+  rolesAvailable: boolean
+}
+
+export interface Role {
+  id: string
+  name: string
+  color: number
+  managed: boolean
+}
+
+export interface MemberCheck {
+  userId: string
+  name: string | null
+  rolesKnown: boolean
+  roles: { id: string; name: string }[]
+  results: { key: string; label: string; allowed: boolean; reason: string | null }[]
+}
 
 export interface GuildInfo {
   id: string
@@ -98,7 +138,7 @@ export interface MemberHit {
 }
 
 export interface AuditRef {
-  type: 'party' | 'user' | 'template' | 'admin' | 'note' | 'channel' | 'settings' | 'rules'
+  type: 'party' | 'user' | 'template' | 'admin' | 'note' | 'channel' | 'settings' | 'rules' | 'permission'
   id: string
   label?: string
   historyId?: number

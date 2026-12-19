@@ -12,7 +12,7 @@ export type AuditSource = 'dashboard' | 'discord'
 
 /** Something an entry refers to. `label` is its name at the time. */
 export interface AuditRef {
-  type: 'party' | 'user' | 'template' | 'admin' | 'note' | 'channel' | 'settings' | 'rules'
+  type: 'party' | 'user' | 'template' | 'admin' | 'note' | 'channel' | 'settings' | 'rules' | 'permission'
   id: string
   label?: string
   /** For parties: the history session, which outlives the (reused) party ID. */
