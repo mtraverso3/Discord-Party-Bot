@@ -1,15 +1,14 @@
 import { rulesAccess, rulesErrorMessage } from '../lib/rules'
 import type { AppBindings } from '../types'
-import { createPartyAndEmbed, repostPartyEmbed, tryMarkDisbanded, trySyncEmbed } from '../lib/party'
+import { repostPartyEmbed, tryMarkDisbanded, trySyncEmbed } from '../lib/party'
 import * as parties from '../store/parties'
 import { IGN_MAX, getIgnMap, getUserIgn, getUserProfile, saveUserIgn } from '../store/profiles'
 import { MAX_ENABLED_GAMES } from '../lib/games'
 import {
-  CLAIM_POLICIES, enabledGames, gameAllowed, getGuildSettings, isKnownGame, sanitizeSettings, saveGuildSettings,
+  CLAIM_POLICIES, enabledGames, getGuildSettings, isKnownGame, sanitizeSettings, saveGuildSettings,
 } from '../store/settings'
 import { createTemplate, deleteTemplate, getTemplate, getTemplates, updateTemplate } from '../store/templates'
 import { appendAudit, getAudit } from '../store/audit'
-import { getRulesGate } from '../store/rules'
 import { addAdmin, getAdminDisplayName, isAdmin, listAdmins, removeAdmin } from '../store/adminAuth'
 import * as history from '../store/history'
 import * as games from '../store/games'
@@ -17,6 +16,7 @@ import * as notes from '../store/notes'
 import { getBotGuilds, getGuildChannels, getGuildMember, getMemberAvatarUrl, getMemberDisplayName, getUserById, getUserVoiceChannel, searchGuildMembers } from '../lib/discord'
 import { handleRulesAdmin } from './rules'
 import { checkGuildChannels } from './channels'
+import { spawnParty } from '../lib/spawn'
 import { clientIp, rateLimited } from '../lib/rate-limit'
 import { maintenanceResponse } from '../lib/maintenance'
 import { getAugmentTextJson } from '../lib/augment-text'
@@ -448,93 +448,47 @@ async function patchOne(env: AppBindings, guildId: string, partyId: string, body
   return json(result.data)
 }
 
-/**
- * Shared core behind both "create a party" and "apply a template": validate the
- * owner/channel/game/cap, spin up the party + embed, and optionally seed a
- * banlist. `body` carries the resolved party fields.
- */
-async function spawnParty(env: AppBindings, guildId: string, body: any, createdBy?: string): Promise<Response> {
-  // `unclaimed: true` posts the party with no owner for someone to claim.
-  const unclaimed = body.unclaimed === true
-  const ownerId = unclaimed ? '' : (body.ownerId ?? '').toString().trim()
-  const channelId = (body.channelId ?? '').toString().trim()
-  if (!ownerId && !unclaimed) return json({ error: 'ownerId required (or unclaimed: true)' }, 400)
-  if (!channelId) return json({ error: 'channelId (text channel for the embed) required' }, 400)
-  const voiceChannelId = (body.voiceChannelId ?? '').toString() || undefined
-  const channels = await checkGuildChannels(env, guildId, [
-    { id: channelId, kind: 'text' },
-    { id: voiceChannelId, kind: 'voice' },
-  ])
-  if (!channels.ok) return json({ error: channels.error }, channels.status)
-
-  const [settings, partyCount, existingPartyId, member] = await Promise.all([
-    getGuildSettings(env.DB, guildId),
-    parties.countParties(env.DB, guildId),
-    unclaimed ? null : parties.getUserPartyId(env.DB, guildId, ownerId),
-    unclaimed ? null : getGuildMember(env.DISCORD_BOT_TOKEN, guildId, ownerId).catch(() => null),
-  ])
-
-  if (partyCount >= settings.maxParties) return json({ error: `Guild already has ${settings.maxParties} active parties` }, 400)
-  if (existingPartyId) return json({ error: `Owner is already in party ${existingPartyId}` }, 400)
-  if (!unclaimed && !member?.user) return json({ error: 'Owner is not in this guild' }, 404)
-
-  const game = (body.game ?? 'Other').toString()
-  if (!isKnownGame(settings, game)) return json({ error: 'Unknown game' }, 400)
-  if (!gameAllowed(settings, game)) return json({ error: `${game} is not enabled on this server` }, 400)
-
-  const maxSize = body.maxSize != null ? Number(body.maxSize) : settings.defaultCap
-  if (!Number.isInteger(maxSize) || maxSize < 2 || maxSize > 50) return json({ error: 'maxSize must be 2–50' }, 400)
-
-  const owner = member?.user
-    ? {
-        id: ownerId,
-        username: member.user.username,
-        displayName: member.nick ?? member.user.global_name ?? member.user.username,
-        ign: await getUserIgn(env.DB, ownerId, game),
-      }
-    : null
-
-  const result = await createPartyAndEmbed(env, {
-    guildId,
-    channelId,
-    owner,
-    createdBy: createdBy ?? undefined,
-    name: (body.name ?? '').toString().trim().slice(0, 100) || (owner ? `${owner.displayName}'s party` : `Open ${game} party`),
-    description: (body.description ?? '').toString().slice(0, 1000),
-    game,
-    maxSize,
-    voiceChannelId,
-    // Same default the create form and /party create use, so the three agree.
-    rulesRequired: body.rulesRequired != null
-      ? !!body.rulesRequired
-      : (await getRulesGate(env.DB, guildId))?.defaultRequired ?? false,
-  })
-  if (!result.ok) return json({ error: result.error }, 400)
-
-  // Seed the banlist after creation — createPartyAndEmbed doesn't take one,
-  // and the store assigns bans to the (currently just the owner) members.
-  const banlist = (body.banlist ?? '').toString().trim()
-  if (banlist) {
-    const banned = await parties.setBanlist(env.DB, guildId, result.party.id, result.party.ownerId, banlist)
-    if (banned.status === 'updated' && banned.data) {
-      await trySyncEmbed(env, banned.data)
-      return json(banned.data)
-    }
-  }
-  return json(result.party)
+/** Dashboard wrapper over the shared spawnParty: same fields, JSON out. */
+async function spawnPartyRoute(env: AppBindings, guildId: string, body: any, createdBy?: string): Promise<Response> {
+  const result = await spawnParty(env, guildId, {
+    unclaimed: body.unclaimed === true,
+    ownerId: body.ownerId,
+    channelId: body.channelId,
+    name: body.name,
+    description: body.description,
+    game: body.game,
+    maxSize: body.maxSize != null ? Number(body.maxSize) : undefined,
+    voiceChannelId: body.voiceChannelId,
+    banlist: body.banlist,
+    rulesRequired: body.rulesRequired != null ? !!body.rulesRequired : undefined,
+  }, createdBy)
+  return result.ok ? json(result.party) : json({ error: result.error }, result.status)
 }
 
 async function createOne(env: AppBindings, guildId: string, body: any, createdBy?: string): Promise<Response> {
-  return spawnParty(env, guildId, body, createdBy)
+  return spawnPartyRoute(env, guildId, body, createdBy)
+}
+
+/** A template's channels must be this server's, like a party's. */
+async function checkTemplateChannels(env: AppBindings, guildId: string, body: any): Promise<Response | null> {
+  const check = await checkGuildChannels(env, guildId, [
+    { id: (body?.channelId ?? '').toString() || undefined, kind: 'text' },
+    { id: (body?.voiceChannelId ?? '').toString() || undefined, kind: 'voice' },
+  ])
+  return check.ok ? null : json({ error: check.error }, check.status)
 }
 
 async function createTemplateRoute(env: AppBindings, guildId: string, body: any): Promise<Response> {
+  const bad = await checkTemplateChannels(env, guildId, body)
+  if (bad) return bad
   const result = await createTemplate(env.DB, guildId, body)
   if (!result.ok) return json({ error: result.error }, 400)
   return json(result.template)
 }
 
 async function updateTemplateRoute(env: AppBindings, guildId: string, id: string, body: any): Promise<Response> {
+  const bad = await checkTemplateChannels(env, guildId, body)
+  if (bad) return bad
   const result = await updateTemplate(env.DB, guildId, id, body)
   if (!result.ok) return json({ error: result.error }, result.error === 'Template not found' ? 404 : 400)
   return json(result.template)
@@ -552,7 +506,7 @@ async function applyTemplate(
   const template = await getTemplate(env.DB, guildId, templateId)
   if (!template) return json({ error: 'Template not found' }, 404)
 
-  return spawnParty(env, guildId, {
+  return spawnPartyRoute(env, guildId, {
     ownerId: body.ownerId,
     unclaimed: body.unclaimed === true,
     channelId: body.channelId,

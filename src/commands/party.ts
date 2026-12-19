@@ -18,6 +18,7 @@ import { checkFollowups } from '../lib/followup'
 import { buildHelpComponents, buildHelpEmbed, buildPartyEmbed } from '../lib/embeds'
 import { buildCreateModalJSON, buildEditModalJSON, parseCreateModalValue, parseEditModalValue, readModalFields, type ModalFields } from '../lib/modal'
 import { claimFromInteraction } from '../lib/claim'
+import { hostTemplateChoices, openHostModal } from './host'
 import { log } from '../lib/telemetry'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -59,6 +60,7 @@ export async function handleParty(c: CommandContext<AppEnv>) {
   if (peek.name === 'create')  return await openCreateModal(c)
   if (peek.name === 'edit')    return await openEditModal(c)
   if (peek.name === 'banlist') return await openBanlistModal(c)
+  if (peek.name === 'host')    return await openHostModal(c, peek.opts['template'])
 
   return c.flags('EPHEMERAL').resDefer(async (c) => {
     const { name, opts } = sub(c)
@@ -443,6 +445,8 @@ export async function handlePartyAutocomplete(c: AutocompleteContext<AppEnv>) {
       .filter(g => g.toLowerCase().includes(typed))
       .slice(0, 25)
       .map(g => ({ name: g, value: g }))
+  } else if (guildId && c.sub.string === 'host' && focused?.name === 'template') {
+    choices = await hostTemplateChoices(c, guildId, String(focused.value ?? ''))
   } else if (guildId && c.sub.string === 'claim' && focused?.name === 'party') {
     const typed = String(focused.value ?? '').trim().toLowerCase()
     choices = (await parties.listParties(c.env.DB, guildId))

@@ -256,6 +256,9 @@ export interface UserProfile {
  * them, so a recurring party's title/description/cap/game/banlist don't have to
  * be re-entered every time.
  */
+/** 'runner': whoever runs /party host owns it. 'unclaimed': nobody yet. */
+export type TemplateHostMode = 'runner' | 'unclaimed'
+
 export interface PartyTemplate {
   id: string                // short random ID, unique within the guild
   label: string             // how the template shows up in the list
@@ -266,6 +269,9 @@ export interface PartyTemplate {
   voiceChannelId?: string
   banlist?: string          // newline-separated champion list, as pasted
   rulesRequired: boolean    // parties made from this template require the check
+  hostMode: TemplateHostMode // who runs a party started with /party host (preselected in its modal)
+  isDefault: boolean        // the one /party host uses when no template is named
+  channelId?: string        // where /party host posts it; unset = the channel the command ran in
   createdAt: number
   updatedAt: number
 }

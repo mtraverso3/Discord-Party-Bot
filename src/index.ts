@@ -9,6 +9,7 @@ import {
 } from './components/buttons'
 import { PAGE_BUTTON, START_BUTTON, STEP_BUTTON, handleRulesPage, handleRulesStart, handleRulesStep } from './commands/rules'
 import { CREATE_MODAL_PREFIX, EDIT_MODAL_PREFIX } from './lib/modal'
+import { HOST_MODAL_PREFIX, handleHostModal } from './commands/host'
 import { HANDOFF_SELECT } from './lib/claim'
 import { handleAdmin } from './admin'
 import { handleClientApi } from './client-api'
@@ -47,6 +48,7 @@ const inner = new DiscordHono<AppEnv>({
   .modal('party_banlist', handleBanlistModal)
   .modal(CREATE_MODAL_PREFIX, handleCreateModal)
   .modal(EDIT_MODAL_PREFIX, handleEditModal)
+  .modal(HOST_MODAL_PREFIX, handleHostModal)
 
 const HOUR = 60 * 60 * 1000
 

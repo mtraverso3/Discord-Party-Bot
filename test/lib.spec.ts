@@ -10,8 +10,9 @@ import { createModalRules, parseEditModalValue, readModalFields } from '../src/l
 import { checkFollowups } from '../src/lib/followup'
 import {
   createTemplate, deleteTemplate, getTemplate, getTemplates,
-  sanitizeTemplateInput, updateTemplate,
+  findTemplate, pickHostTemplate, sanitizeTemplateInput, updateTemplate,
 } from '../src/store/templates'
+import { expandHostName } from '../src/lib/spawn'
 
 describe('settings', () => {
   it('clamps numbers and filters unknown disabled games', () => {
@@ -130,6 +131,33 @@ describe('party templates', () => {
     expect(await deleteTemplate(env.DB, 'gt2', id)).toBe(true)
     expect(await deleteTemplate(env.DB, 'gt2', id)).toBe(false)
     expect(await getTemplates(env.DB, 'gt2')).toHaveLength(0)
+  })
+
+  it('keeps at most one default template per guild, and reads host settings', async () => {
+    const a = await createTemplate(env.DB, 'gt4', { label: 'A', isDefault: true, hostMode: 'unclaimed', channelId: '123' })
+    const b = await createTemplate(env.DB, 'gt4', { label: 'B', hostMode: 'bogus' })
+    if (!a.ok || !b.ok) throw new Error('create failed')
+    expect(a.template).toMatchObject({ isDefault: true, hostMode: 'unclaimed', channelId: '123' })
+    expect(b.template).toMatchObject({ isDefault: false, hostMode: 'runner' })
+    expect(b.template.channelId).toBeUndefined()
+
+    await updateTemplate(env.DB, 'gt4', b.template.id, { label: 'B', isDefault: true })
+    const list = await getTemplates(env.DB, 'gt4')
+    expect(list.filter(t => t.isDefault).map(t => t.label)).toEqual(['B'])
+    expect(pickHostTemplate(list)!.label).toBe('B')
+    expect(findTemplate(list, 'a')!.id).toBe(a.template.id)
+    expect(findTemplate(list, b.template.id)!.label).toBe('B')
+
+    // Another guild's default is untouched.
+    await createTemplate(env.DB, 'gt5', { label: 'C', isDefault: true })
+    expect((await getTemplates(env.DB, 'gt4')).filter(t => t.isDefault)).toHaveLength(1)
+    expect(pickHostTemplate([])).toBeNull()
+  })
+
+  it('fills {host} in a title, or drops it when nobody hosts', () => {
+    expect(expandHostName("{host}'s NA Customs", 'Ana')).toBe("Ana's NA Customs")
+    expect(expandHostName("{host}'s NA Customs", undefined)).toBe('NA Customs')
+    expect(expandHostName('Plain', undefined)).toBe('Plain')
   })
 
   it('updating a missing template fails', async () => {

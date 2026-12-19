@@ -12,6 +12,7 @@ command unless the command posts something on purpose.
 | `/party create` | Create a party (opens a modal) |
 | `/party create rules:True` | Create a party that requires the [rules check](rules-check.md) to join |
 | `/party create unclaimed:True` | Post a party with no owner for someone to claim later (hosts only, see below) |
+| `/party host [template]` | Start a party from one of the server's templates (hosts only, see below) |
 | `/party claim [party]` | Take over an unclaimed party and run it |
 | `/party join <name or ID>` | Join a party, or its queue if it is full or closed |
 | `/party leave` | Leave your current party or queue |
@@ -40,6 +41,27 @@ so you can post several.
 - Until then nobody can use the owner commands from Discord. Members can bump
   it, it can't be closed, and the dashboard can still manage it. It
   auto-disbands after 12 hours without activity.
+
+## Starting from a template
+
+`/party host` is the quickest way for a host to put up a lobby. It starts one of
+the server's templates (made in the dashboard under **Templates**): the default
+template, or the only one, if no `template:` is given. `template:` autocompletes
+the server's templates.
+
+A short form opens, filled in from the template:
+
+- **Name** and **Description**. `{host}` in the template's title becomes your
+  name, e.g. `{host}'s customs`.
+- **Who runs it?** **Nobody yet** posts it [unclaimed](#unclaimed-parties) for
+  the players to claim; **Me** makes you the owner and puts you in it. The
+  template picks which one is preselected.
+- **Voice channel**, preset from the template. Optional.
+
+Submitting posts the party in the template's channel, or where you ran the
+command if the template doesn't set one, with the template's game, cap, banlist
+and rules check. Your confirmation is private, like every other `/party` reply.
+Hosts are dashboard admins and members with **Manage Server**.
 
 ## Owner commands
 

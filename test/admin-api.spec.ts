@@ -184,6 +184,26 @@ describe("channels must belong to the admin's guild", () => {
     expect(posts).toEqual([])
   })
 
+  it("refuses a template that points at another server's channel", async () => {
+    const g = `cg${++seq}`
+    expect((await api(g, 'POST', '/templates', { label: 'T', channelId: FOREIGN })).status).toBe(400)
+    expect((await api(g, 'POST', '/templates', { label: 'T', voiceChannelId: TEXT })).status).toBe(400)
+    const ok = await api(g, 'POST', '/templates', { label: 'T', channelId: TEXT, voiceChannelId: VOICE })
+    expect(ok.status).toBe(200)
+    const t = await ok.json<any>()
+    expect((await api(g, 'PATCH', `/templates/${t.id}`, { label: 'T', channelId: FOREIGN })).status).toBe(400)
+  })
+
+  it('fills {host} with the owner when a template is used', async () => {
+    const g = `cg${++seq}`
+    const t = await (await api(g, 'POST', '/templates', { label: 'T', name: "{host}'s customs" })).json<any>()
+    const res = await api(g, 'POST', `/templates/${t.id}/apply`, { ownerId: 'inguild', channelId: TEXT })
+    expect(res.status).toBe(200)
+    expect((await res.json<any>()).name).toBe("GuildNick's customs")
+    const open = await api(g, 'POST', `/templates/${t.id}/apply`, { unclaimed: true, channelId: TEXT })
+    expect((await open.json<any>()).name).toBe('customs')
+  })
+
   it('refuses to bump or re-point an existing party elsewhere', async () => {
     const g = `cg${++seq}`
     const party = await (await create(g, {})).json<any>()
