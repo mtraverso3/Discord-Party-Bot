@@ -1,14 +1,13 @@
 import { useState } from 'react'
-import { ChevronDown, Gamepad2 } from 'lucide-react'
+import { ChevronRight, Gamepad2 } from 'lucide-react'
 import type { GameParticipant, PartyGame } from '../types'
 import { cn } from '@/lib/utils'
 import { fmtAbs, relTime } from '../lib/time'
 import { championIconUrl, useLoadoutCatalog, type AugmentRarity, type LoadoutAsset, type LoadoutCatalog } from '../lib/lolAssets'
 import { HoverCard } from './HoverCard'
 import { LeagueText } from './LeagueText'
-import { EmptyState } from './common'
-import { Badge } from './ui/badge'
-import { Button } from './ui/button'
+import { CopyId, EmptyState } from './common'
+import { Card } from './ui/card'
 
 // Common League queue IDs → a short human label. Anything unmapped shows the
 // raw id so we never hide information we simply haven't named yet.
@@ -41,14 +40,6 @@ function duration(seconds?: number): string | null {
   const m = Math.floor(seconds / 60)
   const s = seconds % 60
   return `${m}m ${s.toString().padStart(2, '0')}s`
-}
-
-function statusBadge(g: PartyGame) {
-  if (g.status === 'resolved') return <Badge variant="success">Resolved</Badge>
-  if (g.status === 'failed') return <Badge variant="destructive">Unavailable</Badge>
-  // Re-fetched games (e.g. after a migration) keep what they had meanwhile.
-  if (g.resolvedAt) return <Badge variant="success" title="Refreshing from Riot">Resolved</Badge>
-  return <Badge variant="warning">Pending</Badge>
 }
 
 /**
@@ -119,7 +110,7 @@ function Icon({ src, label, className }: { src?: string | null; label: string; c
 function Loadout({ player: p, catalog }: { player: GameParticipant; catalog: LoadoutCatalog | null }) {
   if (p.items.length === 0 && p.augments.length === 0) return null
   return (
-    <div className="mt-0.5 mb-1 flex flex-wrap items-center gap-0.5">
+    <div className="flex flex-wrap items-center justify-end gap-0.5">
       {p.items.map((id, i) => {
         const item = catalog?.items[id]
         return (
@@ -155,45 +146,23 @@ function ChampionIcon({ player: p, catalog, className }: { player: GameParticipa
   )
 }
 
-function ResultBadge({ players, result }: { players: GameParticipant[]; result?: 'win' | 'placement' }) {
-  const won = players[0]?.win
-  const placement = players.find(p => p.placement)?.placement
-  if (result === 'win' && won != null) return <Badge variant={won ? 'success' : 'destructive'}>{won ? 'Win' : 'Loss'}</Badge>
-  if (result === 'placement' && placement != null) {
-    return <Badge variant={placement === 1 ? 'success' : 'secondary'}>{ordinal(placement)}</Badge>
+/** "Won" / "Lost" for a team, or "1st" … "8th" for an Arena pair; null for a lobby. */
+function resultOf(players: GameParticipant[], result?: 'win' | 'placement'): { text: string; good: boolean } | null {
+  if (result === 'win') {
+    const won = players[0]?.win
+    return won == null ? null : { text: won ? 'Won' : 'Lost', good: won }
+  }
+  if (result === 'placement') {
+    const placement = players.find(p => p.placement)?.placement
+    return placement == null ? null : { text: ordinal(placement), good: placement === 1 }
   }
   return null
 }
 
-function Team({ title, players, result, catalog }: {
-  title: string
-  players: GameParticipant[]
-  result?: 'win' | 'placement'
-  catalog: LoadoutCatalog | null
-}) {
-  if (players.length === 0) return null
-  return (
-    <div className="min-w-40 flex-1">
-      <div className="mb-1 flex items-center gap-1.5 text-[0.7rem] font-semibold tracking-wide text-muted-foreground uppercase">
-        {title}
-        <ResultBadge players={players} result={result} />
-      </div>
-      <ul className="space-y-1">
-        {players.map(p => (
-          <li key={p.puuid} className="flex gap-2 text-sm">
-            <ChampionIcon player={p} catalog={catalog} className="mt-0.5 size-7" />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="font-medium">{p.championName || `Champion ${p.championId}`}</span>
-                <span className="truncate text-xs text-muted-foreground" title={p.riotId}>{p.riotId || '—'}</span>
-              </div>
-              <Loadout player={p} catalog={catalog} />
-            </div>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
+function Result({ players, result, className }: { players: GameParticipant[]; result?: 'win' | 'placement'; className?: string }) {
+  const r = resultOf(players, result)
+  if (!r) return null
+  return <span className={cn('text-xs tabular-nums', r.good ? 'font-semibold text-success' : 'text-muted-foreground', className)}>{r.text}</span>
 }
 
 /** Arena-style games: one group per subteam, best placement first. */
@@ -204,30 +173,27 @@ function subteams(players: GameParticipant[]): GameParticipant[][] {
   return [...groups.entries()].sort(([a, x], [b, y]) => rank(x) - rank(y) || a - b).map(([, group]) => group)
 }
 
-interface TeamGroup { key: string; title: string; players: GameParticipant[]; result?: 'win' | 'placement' }
+interface TeamGroup { key: string; title: string | null; players: GameParticipant[]; result?: 'win' | 'placement' }
 
 function teamGroups(players: GameParticipant[], aborted: boolean): TeamGroup[] {
-  if (aborted) return [{ key: 'lobby', title: 'Lobby', players }]
+  if (aborted) return [{ key: 'lobby', title: null, players }]
   if (players.some(p => p.subteam)) {
-    return subteams(players).map(group => ({
-      key: group[0]!.puuid, title: `Team ${group[0]!.subteam ?? '?'}`, players: group, result: 'placement' as const,
-    }))
+    return subteams(players).map(group => ({ key: group[0]!.puuid, title: null, players: group, result: 'placement' as const }))
   }
   return [
     { key: 'blue', title: 'Blue', players: players.filter(p => p.teamId === 100), result: 'win' as const },
     { key: 'red', title: 'Red', players: players.filter(p => p.teamId === 200), result: 'win' as const },
-    { key: 'other', title: 'Players', players: players.filter(p => p.teamId !== 100 && p.teamId !== 200) },
+    { key: 'other', title: null, players: players.filter(p => p.teamId !== 100 && p.teamId !== 200) },
   ].filter(g => g.players.length > 0)
 }
 
-/** One line per game: each team as a chip of champion portraits with its result. */
+/** Collapsed view: each side's result and portraits on one line. */
 function Summary({ groups, catalog }: { groups: TeamGroup[]; catalog: LoadoutCatalog | null }) {
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
       {groups.map(g => (
-        <div key={g.key} className="flex items-center gap-1.5 rounded-lg border bg-muted/30 px-2 py-1.5">
-          <ResultBadge players={g.players} result={g.result} />
-          {!g.result && <span className="text-[0.7rem] font-semibold text-muted-foreground uppercase">{g.title}</span>}
+        <div key={g.key} className="flex items-center gap-2">
+          <Result players={g.players} result={g.result} className="min-w-6" />
           <div className="flex gap-0.5">
             {g.players.map(p => <ChampionIcon key={p.puuid} player={p} catalog={catalog} />)}
           </div>
@@ -237,59 +203,90 @@ function Summary({ groups, catalog }: { groups: TeamGroup[]; catalog: LoadoutCat
   )
 }
 
+/** One player: who played, as what, and what they finished with. */
+function PlayerRow({ player: p, catalog }: { player: GameParticipant; catalog: LoadoutCatalog | null }) {
+  const [name, tag] = (p.riotId || 'Unknown player').split('#')
+  return (
+    <li className="flex items-center gap-2.5 py-1">
+      <ChampionIcon player={p} catalog={catalog} className="size-8" />
+      <div className="min-w-0 flex-1 leading-tight">
+        <div className="truncate text-sm font-medium" title={p.riotId}>
+          {name}{tag && <span className="font-normal text-muted-foreground">#{tag}</span>}
+        </div>
+        <div className="truncate text-xs text-muted-foreground">{p.championName || `Champion ${p.championId}`}</div>
+      </div>
+      <Loadout player={p} catalog={catalog} />
+    </li>
+  )
+}
+
+/** Expanded view: a column per team (League) or a block per pair (Arena). */
 function Teams({ groups, catalog }: { groups: TeamGroup[]; catalog: LoadoutCatalog | null }) {
   const arena = groups.some(g => g.result === 'placement')
   return (
-    <div className={arena ? 'grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4' : 'flex flex-wrap gap-4'}>
-      {groups.map(g => <Team key={g.key} title={g.title} players={g.players} result={g.result} catalog={catalog} />)}
+    <div className={cn('grid gap-x-8 gap-y-4', arena || groups.length > 1 ? 'lg:grid-cols-2' : '')}>
+      {groups.map(g => (
+        <div key={g.key} className="min-w-0">
+          {(g.title || g.result) && (
+            <div className="mb-1 flex items-baseline gap-2 border-b pb-1 text-xs">
+              {g.title && <span className="font-medium">{g.title}</span>}
+              <Result players={g.players} result={g.result} />
+            </div>
+          )}
+          <ul className={cn(g.key === 'lobby' && 'grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3')}>{g.players.map(p => <PlayerRow key={p.puuid} player={p} catalog={catalog} />)}</ul>
+        </div>
+      ))}
     </div>
   )
 }
 
-function GameCard({ game: g, catalog }: { game: PartyGame; catalog: LoadoutCatalog | null }) {
+function GameRow({ game: g, catalog }: { game: PartyGame; catalog: LoadoutCatalog | null }) {
   const [expanded, setExpanded] = useState(false)
-  const ql = queueLabel(g.queueId)
-  const dur = duration(g.gameDuration)
   const aborted = isAborted(g)
   const groups = teamGroups(g.participants, aborted)
+  const hasPlayers = g.participants.length > 0
+  const title = queueLabel(g.queueId) ?? 'League game'
+  const dur = duration(g.gameDuration)
+  const when = <span title={'Reported ' + fmtAbs(g.reportedAt)}>{relTime(Date.now() - g.reportedAt)} ago</span>
+
+  const state = g.status === 'failed'
+    ? <span>{g.error ? `Couldn’t load: ${g.error}` : 'Not in Riot’s match history'}</span>
+    : !hasPlayers
+      ? <span>Waiting for Riot to report the result</span>
+      : aborted
+        ? <span title={g.endResult ?? undefined}>Aborted{dur ? ' after ' + dur : ''}</span>
+        : dur && <span>{dur}</span>
 
   return (
-    <div className="rounded-xl border bg-card p-4 shadow-sm">
-      <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
-        {statusBadge(g)}
-        {ql && <Badge variant="outline">{ql}</Badge>}
-        {aborted && <Badge variant="secondary" title={g.endResult ?? 'Nobody won this game'}>Aborted</Badge>}
-        {g.region && <Badge variant="secondary">{g.region}</Badge>}
-        <span className="font-mono text-[0.7rem] text-muted-foreground">{g.matchId}</span>
-        <span className="grow" />
-        {dur && <span className="text-muted-foreground">{dur}</span>}
-        <span
-          className="text-muted-foreground"
-          title={'Reported ' + fmtAbs(g.reportedAt)}
-        >
-          {relTime(Date.now() - g.reportedAt)} ago
-        </span>
-        {g.participants.length > 0 && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setExpanded(e => !e)}
+    <div>
+      <div
+        onClick={hasPlayers ? () => setExpanded(e => !e) : undefined}
+        className={cn('group flex w-full items-center gap-3 px-4 py-3', hasPlayers && 'cursor-pointer transition-colors hover:bg-accent/40')}
+      >
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
+            <span className="font-medium">{title}</span>
+            <span className="text-xs text-muted-foreground">{state}{state && ' · '}{when}</span>
+          </div>
+          {hasPlayers && !expanded && <Summary groups={groups} catalog={catalog} />}
+        </div>
+        {hasPlayers && (
+          <button
+            type="button"
             aria-expanded={expanded}
-            className="h-7 gap-1 px-2 text-xs text-muted-foreground"
+            aria-label={expanded ? 'Hide players' : 'Show players'}
+            onClick={e => { e.stopPropagation(); setExpanded(x => !x) }}
+            className="rounded-sm text-muted-foreground/50 outline-none group-hover:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {expanded ? 'Less' : 'Details'}
-            <ChevronDown className={cn('size-3.5 transition-transform', expanded && 'rotate-180')} />
-          </Button>
+            <ChevronRight className={cn('size-4 transition-transform', expanded && 'rotate-90')} />
+          </button>
         )}
       </div>
-      {g.participants.length > 0 ? (
-        expanded ? <Teams groups={groups} catalog={catalog} /> : <Summary groups={groups} catalog={catalog} />
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          {g.status === 'failed'
-            ? (g.error ? `Couldn’t load this match: ${g.error}` : 'This match couldn’t be loaded (custom games aren’t in the Riot match history).')
-            : 'Waiting for the match to finish so Riot can report who played…'}
-        </p>
+      {expanded && (
+        <div className="space-y-3 px-4 pb-4">
+          <Teams groups={groups} catalog={catalog} />
+          <div className="flex justify-end text-xs"><CopyId id={g.matchId} label="Match ID" /></div>
+        </div>
       )}
     </div>
   )
@@ -306,8 +303,10 @@ export function GameList({ games }: { games: PartyGame[] }) {
     )
   }
   return (
-    <div className="space-y-3">
-      {games.map(g => <GameCard key={g.id} game={g} catalog={catalog} />)}
-    </div>
+    <Card className="gap-0 overflow-hidden py-0">
+      <div className="divide-y">
+        {games.map(g => <GameRow key={g.id} game={g} catalog={catalog} />)}
+      </div>
+    </Card>
   )
 }
