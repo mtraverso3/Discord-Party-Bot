@@ -234,23 +234,23 @@ function TemplateForm({ t, settings, voiceChannels, textChannels, onSaved, onCan
           checked={rules}
           onCheckedChange={setRules}
           title="Require the rules check"
-          description="Parties made from this template only admit members who have passed. Needs the check switched on for the server, under Rules check."
+          description="Only members who have passed can join. The rules check must be on for the server."
         />
         <div className="grid gap-4 sm:col-span-2">
-          <p className="text-sm font-medium">Starting it from Discord with /party host</p>
+          <p className="text-sm font-medium">/party host</p>
           <CheckboxCard
             checked={isDefault}
             onCheckedChange={setIsDefault}
             title="Default template"
-            description="/party host posts this one. Only one template can be the default."
+            description="Posted by /party host when no template is named."
           />
           <CheckboxCard
             checked={unclaimed}
             onCheckedChange={setUnclaimed}
             title="Start unclaimed"
-            description="The party goes up with no host and one of the players claims it. Otherwise whoever runs /party host is its host."
+            description="Posted with no host, for a player to claim. Otherwise whoever runs /party host is the host."
           />
-          <Field label="Post in" hint="Leave empty to post where the command is run.">
+          <Field label="Post in" hint="Empty: the channel where the command is run.">
             <ChannelSelect channels={textChannels} value={channel} onChange={setChannel} allowNone />
           </Field>
         </div>
@@ -296,7 +296,7 @@ function ApplyForm({ t, voiceChannels, textChannels, onDone }: {
       // Drop the admin on the Parties tab so they can see the new party —
       // rather than leaving them staring at the template form with no sign
       // anything happened (which led to double-clicks and duplicates).
-      toast(`Party "${party?.name ?? t.label}" created — see Parties`)
+      toast(`Created party "${party?.name ?? t.label}"`)
       location.hash = '#/parties'
     } catch (e) {
       toast((e as Error).message, 'err')
@@ -312,7 +312,7 @@ function ApplyForm({ t, voiceChannels, textChannels, onDone }: {
           checked={unclaimed}
           onCheckedChange={setUnclaimed}
           title="Post unclaimed"
-          description="No host yet. People can join now, and someone claims it from Discord to host it."
+          description="Anyone can join. Whoever claims it in Discord becomes the host."
         />
         {!unclaimed && <Field label="Host"><UserPicker ref={ownerPicker} placeholder="Search by name, or paste an ID" /></Field>}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

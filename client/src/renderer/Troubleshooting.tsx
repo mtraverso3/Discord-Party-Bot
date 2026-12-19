@@ -34,7 +34,7 @@ const ISSUES: Issue[] = [
   {
     id: 'elevation',
     title: 'League shows as offline (elevation mismatch)',
-    symptom: 'The badge says “League offline” while the League client is open and logged in.',
+    symptom: 'The badge shows “League offline” while the League client is open and logged in.',
     applies: ctx => ctx.leagueOffline,
     fix: (
       <>

@@ -36,15 +36,15 @@ export function listNumber(index: number, count: number): string {
 
 export function buildPartyEmbed(party: PartyData, rulesEnforced = party.rulesRequired) {
   const isFull = party.members.length >= party.maxSize
-  const statusLabel = party.isClosed ? '🔒 CLOSED' : unclaimed(party) ? 'UNCLAIMED' : isFull ? '🟡 FULL' : '🟢 OPEN'
+  const statusLabel = party.isClosed ? 'CLOSED' : unclaimed(party) ? 'UNCLAIMED' : isFull ? 'FULL' : 'OPEN'
 
   const memberLines = party.members.map((m, i) => {
     const ign = m.ign ? ` *(${m.ign})*` : ''
-    const crown = m.userId === party.ownerId ? ' 👑' : ''
-    const away = m.away ? ' 💤' : ''
+    const host = m.userId === party.ownerId ? ' · host' : ''
+    const away = m.away ? ' · away' : ''
     const assigned = party.banlist?.assignments[m.userId]
-    const ban = assigned ? ` — 🚫 **${assigned}**` : ''
-    return `${listNumber(i, party.members.length)} <@${m.userId}>${crown}${away}${ign}${ban}`
+    const ban = assigned ? ` · ban **${assigned}**` : ''
+    return `${listNumber(i, party.members.length)} <@${m.userId}>${ign}${host}${away}${ban}`
   })
   const queueLines = party.queue.map((q, i) => {
     const ign = q.ign ? ` *(${q.ign})*` : ''
@@ -53,7 +53,7 @@ export function buildPartyEmbed(party: PartyData, rulesEnforced = party.rulesReq
 
   const awayCount = party.members.filter(m => m.away).length
   const membersName = `Members — ${party.members.length}/${party.maxSize}`
-    + (awayCount > 0 ? ` · 💤 ${awayCount} away` : '')
+    + (awayCount > 0 ? ` · ${awayCount} away` : '')
   const queueName = `Queue — ${party.queue.length} waiting`
   const voice = party.voiceChannelId
     ? { name: 'Voice Channel', value: `<#${party.voiceChannelId}>`, inline: true }
@@ -64,7 +64,7 @@ export function buildPartyEmbed(party: PartyData, rulesEnforced = party.rulesReq
   const hostField: EmbedField[] = unclaimed(party)
     ? [{
         name: 'Host',
-        value: 'Nobody yet. Press **Claim** to run this party.'
+        value: 'Nobody yet. Press **Claim** to host this party.'
           + (party.createdBy ? `\nPosted by <@${party.createdBy}>` : ''),
       }]
     : []
@@ -76,7 +76,7 @@ export function buildPartyEmbed(party: PartyData, rulesEnforced = party.rulesReq
     fields: hostField,
     footer: {
       text: `${party.game} · ${statusLabel}`
-        + (rulesEnforced ? ' · 🔒 Rules check required' : '')
+        + (rulesEnforced ? ' · Rules check required' : '')
         + ` · ${partyIdFooter(party)}`,
     },
     timestamp: new Date(party.createdAt).toISOString(),
@@ -175,8 +175,8 @@ export function buildPartyComponents(party: PartyData) {
     : { type: 2, style: 3, label: 'Join', custom_id: `party_join;${party.id}` }
 
   const leaveButton = { type: 2, style: 4, label: 'Leave', custom_id: `party_leave;${party.id}` }
-  // Members toggle a 💤 marker next to their name (brb / back).
-  const awayButton = { type: 2, style: 2, label: '💤 BRB', custom_id: `party_away;${party.id}` }
+  // Members toggle an away marker next to their name.
+  const awayButton = { type: 2, style: 2, label: 'Away', custom_id: `party_away;${party.id}` }
   const buttons: object[] = [joinButton, leaveButton, awayButton]
   // Only while nobody owns it; the embed loses the button once it's claimed.
   if (unclaimed(party)) buttons.push({ type: 2, style: 1, label: 'Claim', custom_id: `party_claim;${party.id}` })
@@ -199,19 +199,19 @@ export function buildHelpEmbed(page: number) {
       fields: [
         {
           name: '1. Make a party',
-          value: 'Type `/party create`. A small form pops up — fill in the game, how many players, and the voice channel.',
+          value: 'Run `/party create` and fill in the game, player cap and voice channel.',
         },
         {
-          name: '2. Tell us your in-game name',
-          value: 'Type `/party ign`, pick a game, then type your name in that game. The bot remembers it, so other players know who you are.',
+          name: '2. Set your in-game name',
+          value: 'Run `/party ign` with the game and your in-game name. It is saved and shown next to your name in parties.',
         },
         {
           name: '3. Join a party',
-          value: 'Click the green **Join** button on a party message. Or use `/party list` to see what\'s out there, then `/party join` to hop in.\n\nUse `/party leave` anytime to leave. Stepping away for a bit? Click **💤 BRB** to mark yourself away — click it again when you\'re back.',
+          value: 'Press **Join** on a party message, or find one with `/party list` and run `/party join`.\n\n`/party leave` leaves it. **Away** marks you as away; press it again when you\'re back.',
         },
         {
           name: '4. Rules check (some servers)',
-          value: 'Parties marked 🔒 need you to pass this server\'s rules check first.\n`/party rules read` — read the rules\n`/party rules quiz` — take the check\n`/party rules status` — see where you stand',
+          value: 'Parties showing **Rules check required** need you to pass the server\'s rules check first.\n`/party rules read`: read the rules\n`/party rules quiz`: take the check\n`/party rules status`: your status',
         },
       ],
       footer: { text: 'Page 1 / 3 · Getting Started' },
@@ -222,31 +222,31 @@ export function buildHelpEmbed(page: number) {
     return {
       title: 'PartyBot — Host Controls',
       color: 0x5865f2,
-      description: 'Once your party exists, these let you run it.',
+      description: 'Commands for the host of a party.',
       fields: [
         {
           name: 'Members',
-          value: '`/party adduser @user` — directly add\n`/party remove @user` — remove a member\n`/party promote @user` — make them the host',
+          value: '`/party adduser @user`: add a member\n`/party remove @user`: remove a member\n`/party promote @user`: make them the host',
         },
         {
           name: 'Queue',
-          value: '`/party close` — funnel new joiners to the queue\n`/party open` — re-open and auto-promote from queue\n`/party approve @user` — let a queued player in\n`/party deny @user` — remove a player from the queue',
+          value: '`/party close`: new joiners go to the queue\n`/party open`: reopen and let the queue in\n`/party approve @user`: let a queued player in\n`/party deny @user`: remove a player from the queue',
         },
         {
           name: 'Adjust',
-          value: "`/party edit` — modal to change name, description, player cap, game, and voice channel\n`/party banlist` — paste a list of bans to auto-assign per member\n`/party bump` — repost the embed to the bottom of the channel",
+          value: "`/party edit`: name, description, player cap, game and voice channel\n`/party banlist`: bans assigned to members in join order\n`/party bump`: repost the party at the bottom of the channel",
         },
         {
           name: 'End',
-          value: '`/party disband` — end the party\n*Parties auto-disband when idle — about 2h if solo, 6h with a few players, up to 12h when full or with a queue.*',
+          value: '`/party disband`: end the party\nIdle parties disband on their own: after 2h with one member, 6h with a few, 12h when full or with a queue.',
         },
         {
           name: 'Unclaimed parties',
-          value: "With the **Manage unclaimed parties** permission you can post a party with no host: `/party create unclaimed:True`. Anyone can join it right away. Whoever claims it with the **Claim** button or `/party claim` becomes its host (the server decides who can claim). Unclaimed parties can't be closed, and auto-disband after 12h idle.",
+          value: "`/party create unclaimed:True` posts a party with no host (needs **Manage unclaimed parties**). Anyone can join it. Pressing **Claim** or running `/party claim` makes you the host. Unclaimed parties can't be closed and disband after 12h idle.",
         },
         {
           name: 'Start from a template',
-          value: "With the **Post from templates** permission, `/party host` posts the server's default template (or another with `template:`). It goes up right away, hosted by you or unclaimed, as the template says.",
+          value: "`/party host` posts the server's default template, or another with `template:` (needs **Post from templates**). The template sets whether you host it or it starts unclaimed.",
         },
       ],
       footer: { text: 'Page 2 / 3 · Host Controls' },
@@ -263,8 +263,8 @@ export function buildHelpEmbed(page: number) {
         value: `[${SOURCE_URL.replace('https://', '')}](${SOURCE_URL})`,
       },
       {
-        name: 'Issues / pings',
-        value: 'Ping **@mtraverso** or **@aureateAnatidae** for issues, bugs, or feature requests.',
+        name: 'Contact',
+        value: 'Message **@mtraverso** or **@aureateAnatidae** about bugs or feature requests.',
       },
     ],
     footer: { text: 'Page 3 / 3 · About' },
@@ -296,7 +296,7 @@ export function buildHelpComponents(page: number) {
 export function buildDisbandedEmbed(party: PartyData, reason?: string) {
   return {
     title: `~~${party.name}~~`,
-    description: reason ? `This party has been disbanded — ${reason}.` : 'This party has been disbanded.',
+    description: reason ? `This party has been disbanded: ${reason}.` : 'This party has been disbanded.',
     color: 0x36393f,
     footer: { text: `${party.game} · DISBANDED` },
     timestamp: new Date().toISOString(),

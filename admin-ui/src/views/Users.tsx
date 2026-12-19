@@ -297,7 +297,7 @@ function NotesCard({ userId }: { userId: string }) {
             value={draft}
             maxLength={2000}
             className="min-h-20 border-0 px-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
-            placeholder="Add a note about this member — visible to admins of this server only."
+            placeholder="Add a note. Only dashboard admins can see it."
             onChange={e => setDraft(e.target.value)}
           />
         </CardContent>
@@ -309,9 +309,7 @@ function NotesCard({ userId }: { userId: string }) {
       {error && <ErrorNote>Error: {error}</ErrorNote>}
       {!data && !error && <SectionSkeleton rows={2} />}
       {data && data.length === 0 && (
-        <EmptyState icon={<NotebookPen />} title="No notes yet">
-          Jot down anything worth remembering about this member — alt accounts, roles they prefer, warnings.
-        </EmptyState>
+        <EmptyState icon={<NotebookPen />} title="No notes yet" />
       )}
       {data && data.map(n => <NoteRow key={n.id} userId={userId} note={n} onChange={reload} />)}
     </div>

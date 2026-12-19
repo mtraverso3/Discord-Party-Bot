@@ -127,7 +127,7 @@ describe('party buttons read the party ID after the ";"', () => {
     expect(followups().at(-1)!.body.content).not.toContain('no longer exists')
   })
 
-  it('Queue, BRB and Leave act on that party too', async () => {
+  it('Queue, Away and Leave act on that party too', async () => {
     const g = guild()
     await makeParty(g)
     await button(g, OTHER, 'party_queue;RTR001')
@@ -301,7 +301,7 @@ describe('create modal', () => {
     expect(body).toEqual({ type: 5, data: { flags: 64 } })
     const [party] = await parties.listParties(env.DB, g)
     expect(party).toMatchObject({ name: 'user1\'s party', maxSize: 4, game: 'Other', voiceChannelId: '770000000000000001' })
-    expect(lastReply()).toContain('created')
+    expect(lastReply()).toContain('Created')
     expect(followups()[0]!.auth).toBe('Bot test-token')
   })
 

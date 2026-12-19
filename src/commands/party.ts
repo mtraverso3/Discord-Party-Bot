@@ -245,10 +245,10 @@ async function createFromModal(
 
     const gated = result.party.rulesRequired ? ' Members must pass the rules check to join.' : ''
     if (unclaimed) {
-      return reply(`Posted **${result.party.name}** unclaimed (ID: \`${result.party.id}\`). People can join now; whoever claims it runs it.${gated}`)
+      return reply(`Posted **${result.party.name}** unclaimed (ID \`${result.party.id}\`). Anyone can join, and whoever claims it becomes the host.${gated}`)
     }
     const warning = await exemptFromRules(env, guildId, userId, result.party.rulesRequired) ? RULES_EXEMPT_WARNING : ''
-    return reply(`Party **${result.party.name}** created! (ID: \`${result.party.id}\`)${gated}` + warning)
+    return reply(`Created **${result.party.name}** (ID \`${result.party.id}\`).${gated}` + warning)
   } catch (e) {
     log.error('create modal error', { guildId: interaction.guild_id, error: e })
     return reply(rulesErrorMessage(e) ?? 'Something went wrong.')
@@ -292,7 +292,7 @@ async function join(
 
   const msg = result.status === 'joined'
     ? `You joined **${result.data!.name}**!`
-    : `**${result.data!.name}** is ${result.data!.isClosed ? 'closed' : 'full'} — you're in the queue at position ${result.data!.queue.length}.`
+    : `**${result.data!.name}** is ${result.data!.isClosed ? 'closed' : 'full'}. You're in the queue at position ${result.data!.queue.length}.`
   const warning = await exemptFromRules(c.env, guildId, userId, result.data!.rulesRequired) ? RULES_EXEMPT_WARNING : ''
 
   return c.followup({ content: msg + warning, flags: 64 })
@@ -360,14 +360,14 @@ function joinWithin(lines: string[], max: number): string {
 async function list(c: CommandContext<AppEnv>, guildId: string) {
   const all = await parties.listParties(c.env.DB, guildId)
   if (all.length === 0) {
-    return c.followup({ content: 'No active parties. Create one with `/party create`!', flags: 64 })
+    return c.followup({ content: 'No active parties. Create one with `/party create`.', flags: 64 })
   }
 
   const lines = all.map(party => {
-    const status = party.isClosed ? '🔒' : party.members.length >= party.maxSize ? '🟡' : '🟢'
-    const queueNote = party.queue.length > 0 ? ` *(${party.queue.length} queued)*` : ''
-    const hostNote = parties.isUnclaimed(party) ? ' · *unclaimed*' : ''
-    return `${status} **${party.name}** \`${party.id}\` — ${party.game} — ${party.members.length}/${party.maxSize}${queueNote}${hostNote}`
+    const status = party.isClosed ? 'closed' : party.members.length >= party.maxSize ? 'full' : 'open'
+    const queueNote = party.queue.length > 0 ? ` · ${party.queue.length} queued` : ''
+    const hostNote = parties.isUnclaimed(party) ? ' · unclaimed' : ''
+    return `**${party.name}** \`${party.id}\` · ${party.game} · ${party.members.length}/${party.maxSize} ${status}${queueNote}${hostNote}`
   })
 
   return c.followup({
@@ -375,7 +375,7 @@ async function list(c: CommandContext<AppEnv>, guildId: string) {
       title: 'Active Parties',
       description: joinWithin(lines, EMBED_DESCRIPTION_MAX),
       color: 0x5865f2,
-      footer: { text: 'Use /party join <name or ID> to join · 🟢 open · 🟡 full · 🔒 closed' },
+      footer: { text: 'Join with /party join <name or ID>' },
     }],
     flags: 64,
   })
@@ -603,7 +603,7 @@ async function openParty(c: CommandContext<AppEnv>, guildId: string, userId: str
   const promotedNote = result.promoted.length > 0
     ? ` ${result.promoted.length} player(s) auto-promoted from queue.`
     : ''
-  return c.followup({ content: `Party opened!${promotedNote}`, flags: 64 })
+  return c.followup({ content: `Party opened.${promotedNote}`, flags: 64 })
 }
 
 // ── /party adduser ────────────────────────────────────────────────────────────
@@ -644,7 +644,7 @@ async function addUser(c: CommandContext<AppEnv>, guildId: string, requesterId: 
   const warning = await exemptFromRules(c.env, guildId, targetId, result.data!.rulesRequired)
     ? `
 
-⚠️ <@${targetId}> hasn't passed the rules check — added because they're an admin.`
+<@${targetId}> hasn't passed the rules check. They were added because they're a dashboard admin.`
     : ''
 
   return c.followup({ content: `<@${targetId}> added to the party.` + warning, flags: 64 })
@@ -743,10 +743,10 @@ async function bump(c: CommandContext<AppEnv>, guildId: string, channelId: strin
   // A bump that lost the race to a simultaneous one posted nothing — the
   // party has already been moved to the bottom of the channel.
   if (await repostPartyEmbed(c.env, party, channelId) === 'superseded') {
-    return c.followup({ content: 'Someone bumped this party at the same time — their message is the live one.', flags: 64 })
+    return c.followup({ content: 'Someone else bumped this party at the same time. Their post is the current one.', flags: 64 })
   }
 
-  return c.followup({ content: 'Party bumped!', flags: 64 })
+  return c.followup({ content: 'Party bumped.', flags: 64 })
 }
 
 // ── /party rules-* ────────────────────────────────────────────────────────────
@@ -802,7 +802,7 @@ async function rulesPost(c: CommandContext<AppEnv>, guildId: string) {
     await postRulesMessage(c.env, guildId, gate.channelId)
   } catch (e) {
     log.error('rules post failed', { guildId, channelId: gate.channelId, error: e })
-    return c.followup({ content: `Couldn't post in <#${gate.channelId}> — check the bot's permissions there.`, flags: 64 })
+    return c.followup({ content: `Couldn't post in <#${gate.channelId}>. Check the bot's permissions there.`, flags: 64 })
   }
   await auditDiscord(c, guildId, '/party rules post', {
     action: 'rules.post',
@@ -823,7 +823,7 @@ async function rulesApprove(c: CommandContext<AppEnv>, guildId: string, opts: Re
 
   const targetId = opts['member'] as string
   const reason = ((opts['reason'] as string) ?? '').trim().slice(0, 500)
-  if (!reason) return c.followup({ content: 'Give a reason — it is recorded against the member.', flags: 64 })
+  if (!reason) return c.followup({ content: 'Give a reason. It is recorded against the member.', flags: 64 })
 
   const { userId: actorId, displayName } = extractMemberInfo(c.interaction)
   const config = await getRulesConfig(c.env.DB, guildId)
@@ -875,7 +875,7 @@ async function rulesChange(
 
   const targetId = opts['member'] as string
   const reason = ((opts['reason'] as string) ?? '').trim().slice(0, 500)
-  if (!reason) return c.followup({ content: 'Give a reason — it is recorded against the member.', flags: 64 })
+  if (!reason) return c.followup({ content: 'Give a reason. It is recorded against the member.', flags: 64 })
 
   const { userId: actorId, displayName } = extractMemberInfo(c.interaction)
   const result = await changeApproval(c.env, guildId, targetId, {
@@ -883,7 +883,7 @@ async function rulesChange(
   })
   await auditDiscord(c, guildId, disciplinary ? '/party rules revoke' : '/party rules reset',
     describeRulesMember(disciplinary ? 'revoke' : 'reset', userRef(targetId, resolvedName(c, targetId)), reason))
-  return c.followup({ content: `<@${targetId}> — ${result.message}`, flags: 64 })
+  return c.followup({ content: `<@${targetId}>: ${result.message}`, flags: 64 })
 }
 
 async function rulesStatus(c: CommandContext<AppEnv>, guildId: string, userId: string) {
@@ -907,7 +907,7 @@ async function link(c: CommandContext<AppEnv>, guildId: string, userId: string) 
   await writeLinkCode(c.env.DB, code, { guildId, discordUserId: userId, displayName })
 
   return c.followup({
-    content: `Your link code: \`${code}\` — enter it in the PartyBot desktop app to link your account. The code expires in 10 minutes; the link itself stays active.`,
+    content: `Your link code: \`${code}\`. Enter it in the PartyBot desktop app within 10 minutes. The link stays active after that.`,
     flags: 64,
   })
 }
@@ -936,7 +936,7 @@ async function adminLink(c: CommandContext<AppEnv>, guildId: string, userId: str
   const url = `<${normalizeBaseUrl(base)}/auth/login?token=${token}>`
 
   return c.followup({
-    content: `**Dashboard sign-in:** ${url}\n\nThis link is single-use and expires in 24 hours. Don't share it — anyone who opens it signs in as you.`,
+    content: `**Dashboard sign-in:** ${url}\n\nThis link is single-use and expires in 24 hours. Don't share it: anyone who opens it signs in as you.`,
     flags: 64,
   })
 }
@@ -1017,7 +1017,7 @@ export async function handleBanlistModal(c: ModalContext<AppEnv>) {
 
     await trySyncEmbed(c.env, result.data)
     const count = result.data?.banlist?.source.length ?? 0
-    const msg = count === 0 ? 'Banlist cleared.' : `Banlist updated — ${count} entr${count === 1 ? 'y' : 'ies'}.`
+    const msg = count === 0 ? 'Banlist cleared.' : `Banlist updated: ${count} entr${count === 1 ? 'y' : 'ies'}.`
     return c.followup({ content: msg, flags: 64 })
   })
 }

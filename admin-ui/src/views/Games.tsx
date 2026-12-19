@@ -154,7 +154,7 @@ function GameManager({ settings, onSaved }: { settings: GuildSettings; onSaved: 
             </Button>
           </form>
           <p className="text-xs text-muted-foreground">
-            Custom games belong to this server only — {settings.customGames.length} of {MAX_CUSTOM_GAMES} used; names up to {GAME_NAME_MAX} characters.
+            {settings.customGames.length} of {MAX_CUSTOM_GAMES} custom games. Names up to {GAME_NAME_MAX} characters.
           </p>
         </CardFooter>
       </Card>

@@ -11,7 +11,7 @@ The Deploy workflow applies migrations first, then deploys the new Worker. In
 between, for a few seconds (or until someone fixes a failed deploy), the code
 already running reads the **new** schema.
 
-- **Adding** a table, column or index is safe: the old code never asks for it.
+- **Adding** a table, column or index is safe: the old code never reads it.
 - **Removing or renaming** one is not: the old code still queries it and fails.
 
 The [Migrations check](../.github/workflows/migrations.yml) fails a PR whose new

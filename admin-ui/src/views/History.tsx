@@ -57,9 +57,7 @@ function HistoryListView() {
   if (!data) return <PageSkeleton />
   if (data.length === 0) {
     return (
-      <EmptyState icon={<HistoryIcon />} title="No party history yet">
-        Every party that gets created is recorded here — who joined, who left, and any League games played.
-      </EmptyState>
+      <EmptyState icon={<HistoryIcon />} title="No party history yet" />
     )
   }
 

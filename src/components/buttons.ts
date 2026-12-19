@@ -53,7 +53,7 @@ async function joinViaButton(c: ComponentContext<AppEnv>, fromQueueButton: boole
     if (result.status === 'joined') {
       return c.followup({
         content: (fromQueueButton
-          ? `A spot was open — you joined **${data.name}** directly!`
+          ? `You joined **${data.name}**.`
           : `You joined **${data.name}**!`) + warning,
         flags: 64,
       })
@@ -62,7 +62,7 @@ async function joinViaButton(c: ComponentContext<AppEnv>, fromQueueButton: boole
     return c.followup({
       content: (fromQueueButton
         ? `You're in the queue for **${data.name}** at position ${pos}.`
-        : `**${data.name}** is ${data.isClosed ? 'closed' : 'full'} — you're in the queue at position ${pos}.`) + warning,
+        : `**${data.name}** is ${data.isClosed ? 'closed' : 'full'}. You're in the queue at position ${pos}.`) + warning,
       flags: 64,
     })
   } catch (e) {
@@ -93,14 +93,14 @@ export async function handleAwayButton(c: ComponentContext<AppEnv>) {
 
       if (result.status === 'not_found') return c.followup({ content: 'This party no longer exists.', flags: 64 })
       if (result.status === 'not_in') {
-        return c.followup({ content: 'Only party members can set a BRB marker — join first.', flags: 64 })
+        return c.followup({ content: 'Only party members can mark themselves away. Join first.', flags: 64 })
       }
 
       await trySyncEmbed(c.env, result.data)
 
       const msg = result.away
-        ? "You're marked as away 💤 — click **💤 BRB** again when you're back."
-        : "Welcome back! Your away marker is cleared."
+        ? "You're marked as away. Press **Away** again when you're back."
+        : "You're no longer marked as away."
       return c.followup({ content: msg, flags: 64 })
     } catch (e) {
       log.error('party button error', { partyId, error: e })

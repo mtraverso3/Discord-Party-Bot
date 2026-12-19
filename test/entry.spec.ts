@@ -96,7 +96,7 @@ describe('interactions endpoint', () => {
     expect(await res.json()).toEqual({ type: 5, data: { flags: 64 } })
     await Promise.all(c.pending)
     expect((await parties.listParties(env.DB, g)).map(p => p.name)).toEqual(['Entry party'])
-    expect(calls.find(x => x.url.includes('/webhooks/'))!.body.content).toContain('created')
+    expect(calls.find(x => x.url.includes('/webhooks/'))!.body.content).toContain('Created')
   })
 })
 

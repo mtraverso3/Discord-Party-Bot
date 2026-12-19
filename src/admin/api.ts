@@ -308,7 +308,7 @@ async function patchSettings(env: AppBindings, guildId: string, body: any): Prom
   const enabled = enabledGames(settings).length
   if (enabled === 0) return json({ error: 'Keep at least one game enabled' }, 400)
   if (enabled > MAX_ENABLED_GAMES) {
-    return json({ error: `At most ${MAX_ENABLED_GAMES} games can be enabled at once (Discord's limit) — switch some off first` }, 400)
+    return json({ error: `At most ${MAX_ENABLED_GAMES} games can be enabled at once (Discord's limit). Switch some off first.` }, 400)
   }
   await saveGuildSettings(env.DB, guildId, settings)
   return json(settings)

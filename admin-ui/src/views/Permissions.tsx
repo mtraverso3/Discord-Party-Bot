@@ -150,10 +150,10 @@ function PermissionRow({ perm, roles, discordPerms, onSaved }: {
         />
       </div>
       {everyone && perm.grants.length > 0 && (
-        <p className="text-xs text-muted-foreground">Everyone has this. The list is kept for if you switch back.</p>
+        <p className="text-xs text-muted-foreground">Everyone has this. The list below applies if you switch back.</p>
       )}
       {perm.audience === 'members' && (
-        <p className="text-xs text-muted-foreground">People in the party or its queue can, plus anyone listed.</p>
+        <p className="text-xs text-muted-foreground">Members and queued players of the party, plus anyone listed.</p>
       )}
     </div>
   )
