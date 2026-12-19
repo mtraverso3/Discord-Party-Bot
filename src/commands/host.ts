@@ -8,12 +8,12 @@
 import type { AutocompleteContext, CommandContext } from 'discord-hono'
 import type { AppEnv } from '../types'
 import { extractMemberInfo } from '../lib/party'
-import { actorFromInteraction, can } from '../lib/permissions'
+import { actorFromInteraction, can, needsPermission } from '../lib/permissions'
 import { spawnParty } from '../lib/spawn'
 import * as parties from '../store/parties'
 import { findTemplate, getTemplates, pickHostTemplate } from '../store/templates'
 
-const HOSTS_ONLY = 'You need the **Use /party host** permission on this server.'
+const HOSTS_ONLY = needsPermission('party.host_command')
 const NO_TEMPLATES = 'This server has no party templates yet. An admin adds them in the dashboard, under **Templates**.'
 
 /** `/party host [template]`, inside the deferred reply. */

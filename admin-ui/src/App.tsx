@@ -57,8 +57,8 @@ const NAV: { label: string; tabs: Tab[] }[] = [
   {
     label: 'Members',
     tabs: [
-      { id: 'users', label: 'Users', icon: <UserSearch />, desc: 'Look up a member — IGN profile, admin notes, party history, and games played.', detail: 'Profile' },
-      { id: 'rules', label: 'Rules & verification', icon: <ShieldCheck />, desc: 'Manage the rules quiz, queue approval, and member verification history.' },
+      { id: 'users', label: 'Profiles', icon: <UserSearch />, desc: 'Look up a member — IGN profile, admin notes, party history, and games played.', detail: 'Profile' },
+      { id: 'rules', label: 'Rules check', icon: <ShieldCheck />, desc: 'The rules pages and quiz members pass to join, and who has passed.' },
     ],
   },
   {
@@ -67,7 +67,7 @@ const NAV: { label: string; tabs: Tab[] }[] = [
       { id: 'games', label: 'Games', icon: <Gamepad2 />, desc: 'The games members can pick for a party — built-ins plus your own, each switchable on or off.' },
       { id: 'permissions', label: 'Permissions', icon: <ShieldUser />, desc: 'Who can do what on this server. Grant each permission to Discord roles, to members, or to everyone; changes apply at once.' },
       { id: 'settings', label: 'Settings', icon: <SettingsIcon />, desc: 'Guild-wide limits enforced by the bot.' },
-      { id: 'audit', label: 'Audit log', icon: <ScrollText />, desc: 'Admin actions taken in this panel and in Discord, with what changed.' },
+      { id: 'audit', label: 'Audit log', icon: <ScrollText />, desc: 'Admin actions taken in the dashboard and in Discord, with what changed.' },
     ],
   },
 ]

@@ -1,12 +1,12 @@
 # PartyBot desktop client
 
-Companion app for the PartyBot Discord bot. The party leader runs it next to
+Companion app for the PartyBot Discord bot. The party's host runs it next to
 the League of Legends client to:
 
 - **Create a League lobby and invite the whole party in one click.** Members
   don't need to install anything — they just need their IGN set in Discord
   (`/party ign`); the client resolves each Riot ID locally and sends the
-  invites from the leader's League client.
+  invites from the host's League client.
 - **Verify the lobby.** The live League lobby is cross-referenced against the
   Discord party roster, so anyone who slipped into the lobby without a party
   spot is flagged immediately, and you can see who hasn't joined yet.
@@ -27,8 +27,8 @@ the League of Legends client to:
 3. Join or create a party in Discord. With the League client running, pick a
    lobby type and hit **Create lobby & invite all**.
 
-Invites can be sent by the party owner, or by members a server admin has
-added to the **Desktop client inviters** list in the bot's admin UI.
+Invites can be sent by the party's host, or by anyone with the **Invite from
+the desktop client** permission (under **Permissions** in the dashboard).
 
 > Windows SmartScreen may warn on first run because the executable is not
 > code-signed. Choose "More info → Run anyway".

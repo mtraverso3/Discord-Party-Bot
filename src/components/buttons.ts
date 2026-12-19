@@ -123,7 +123,7 @@ export async function handleLeaveButton(c: ComponentContext<AppEnv>) {
 
       if (result.status === 'not_found') return c.followup({ content: 'This party no longer exists.', flags: 64 })
       if (result.status === 'is_owner') {
-        return c.followup({ content: "You're the party owner — use `/party disband` to end it.", flags: 64 })
+        return c.followup({ content: "You're the party's host. Use `/party disband` to end it.", flags: 64 })
       }
       if (result.status === 'not_in') {
         return c.followup({ content: "You're not in this party.", flags: 64 })

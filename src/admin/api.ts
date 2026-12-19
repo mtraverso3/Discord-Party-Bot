@@ -140,13 +140,13 @@ async function handleAdminApiInner(req: Request, env: AppBindings, url: URL, ema
     // its own session for hours after that. Check on every call so removing
     // someone takes effect at once rather than when that session ends.
     if (!(await isAdmin(env.DB, identity.guildId!, identity.userId!))) {
-      return json({ error: 'Forbidden — no longer on this server’s admin allow-list' }, 403)
+      return json({ error: 'Forbidden — no longer a dashboard admin on this server' }, 403)
     }
     // Managing the allow-list (adding/removing admins) is reserved to super admins.
     const isAdminMutation = path === '/admins' && method === 'POST'
       || /^\/admins\/[^/]+$/.test(path) && method === 'DELETE'
     if (isAdminMutation) {
-      return json({ error: 'Only super admins can manage the admin allow-list' }, 403)
+      return json({ error: 'Only super admins can change the dashboard admins' }, 403)
     }
   }
 
@@ -155,7 +155,7 @@ async function handleAdminApiInner(req: Request, env: AppBindings, url: URL, ema
     : {}
 
   const route = async (): Promise<Response> => {
-    if (path.startsWith('/rules/')) return handleRulesAdmin(req, env, guildId!, path, email || identity.userId || 'Admin panel')
+    if (path.startsWith('/rules/')) return handleRulesAdmin(req, env, guildId!, path, email || identity.userId || 'Dashboard')
     if (path === '/me' && method === 'GET') return await meRoute(env, identity, email)
     if (path === '/guilds' && method === 'GET') return await listGuilds(env, identity)
     if (path === '/lol/augment-text' && method === 'GET') return await augmentTextRoute(env)
@@ -686,7 +686,7 @@ async function closeOne(env: AppBindings, guildId: string, partyId: string): Pro
   if (!party) return json({ error: 'Party not found' }, 404)
   const result = await parties.closeParty(env.DB, guildId, partyId, party.ownerId)
   if (result.status === 'already_closed') return json({ error: 'already closed' }, 400)
-  if (result.status === 'unclaimed') return json({ error: "An unclaimed party can't be closed. Give it an owner first." }, 400)
+  if (result.status === 'unclaimed') return json({ error: "An unclaimed party can't be closed. Give it a host first." }, 400)
   await trySyncEmbed(env, result.data)
   return json(result.data)
 }
@@ -745,7 +745,7 @@ async function removeMemberRoute(env: AppBindings, guildId: string, partyId: str
   if (!party) return json({ error: 'Party not found' }, 404)
   const result = await parties.removeMember(env.DB, guildId, partyId, party.ownerId, userId, rulesAccess(env))
   if (result.status === 'not_found') return json({ error: 'Party not found' }, 404)
-  if (result.status === 'is_owner') return json({ error: "Can't remove the owner — promote someone else first" }, 400)
+  if (result.status === 'is_owner') return json({ error: "Can't remove the host. Make someone else the host first." }, 400)
   if (result.status === 'not_in')   return json({ error: 'Not in party' }, 404)
   await trySyncEmbed(env, result.data)
   return json(result.data)
@@ -777,7 +777,7 @@ async function promoteMemberRoute(env: AppBindings, guildId: string, partyId: st
   if (!party) return json({ error: 'Party not found' }, 404)
   const result = await parties.promoteOwner(env.DB, guildId, partyId, party.ownerId, userId, rulesAccess(env))
   if (result.status === 'not_found') return json({ error: 'Party not found' }, 404)
-  if (result.status === 'already_owner') return json({ error: 'Already owner' }, 400)
+  if (result.status === 'already_owner') return json({ error: 'Already the host' }, 400)
   if (result.status === 'not_in')        return json({ error: 'Not in party' }, 404)
   await trySyncEmbed(env, result.data)
   return json(result.data)

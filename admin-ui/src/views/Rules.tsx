@@ -170,7 +170,7 @@ export function Rules() {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          Rules verification
+          Rules check
           <Badge variant={status.enabled ? 'success' : 'secondary'}>{status.enabled ? 'On' : 'Off'}</Badge>
         </CardTitle>
         <CardDescription>Members prove they have read the rules before they can join a party.</CardDescription>

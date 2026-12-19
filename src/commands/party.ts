@@ -10,7 +10,7 @@ import {
 import * as parties from '../store/parties'
 import { IGN_MAX, getIgnMap, getUserIgn, saveUserIgn } from '../store/profiles'
 import { enabledGames, gameAllowed, getGuildSettings, guildGames } from '../store/settings'
-import { actorFromInteraction, can } from '../lib/permissions'
+import { actorFromInteraction, can, needsPermission } from '../lib/permissions'
 import { resolveGameName } from '../lib/games'
 import { generateLinkCode, writeLinkCode } from '../store/clientAuth'
 import { generateAdminToken, isAdmin, writeAdminLinkToken } from '../store/adminAuth'
@@ -166,7 +166,7 @@ async function openCreateModal(c: CommandContext<AppEnv>) {
     const gate = await getRulesGate(c.env.DB, guildId)
     if (!gate?.enabled) {
       return c.flags('EPHEMERAL').res({
-        content: "This server hasn't switched the rules check on. An admin turns it on in the dashboard, under **Rules & verification**.",
+        content: "This server hasn't switched the rules check on. An admin turns it on in the dashboard, under **Rules check**.",
         flags: 64,
       })
     }
@@ -182,10 +182,10 @@ async function openCreateModal(c: CommandContext<AppEnv>) {
 function ownerOnly(party: PartyData | undefined, action: string): string {
   return party && parties.isUnclaimed(party)
     ? `This party has no host yet. Claim it first with the **Claim** button or \`/party claim\`, then you can ${action}.`
-    : `Only the party owner can ${action}.`
+    : `Only the party's host can ${action}.`
 }
 
-const UNCLAIMED_HOSTS_ONLY = 'You need the **Host parties** permission on this server to post unclaimed parties.'
+const UNCLAIMED_HOSTS_ONLY = needsPermission('party.host', 'post parties with no host')
 
 export async function handleCreateModal(c: ModalContext<AppEnv>) {
   return c.flags('EPHEMERAL').resDefer(async (c) => {
@@ -307,7 +307,7 @@ async function leave(c: CommandContext<AppEnv>, guildId: string, userId: string)
   const result = await parties.leaveParty(c.env.DB, guildId, partyId, userId, 'left', rulesAccess(c.env))
 
   if (result.status === 'is_owner') {
-    return c.followup({ content: "You're the party owner — use `/party disband` to end it.", flags: 64 })
+    return c.followup({ content: "You're the party's host. Use `/party disband` to end it.", flags: 64 })
   }
   if (result.status === 'not_in' || result.status === 'not_found') {
     return c.followup({ content: "You're not in that party.", flags: 64 })
@@ -501,7 +501,7 @@ async function openEditModal(c: CommandContext<AppEnv>) {
     const gate = await getRulesGate(c.env.DB, guildId)
     if (!gate?.enabled) {
       return c.flags('EPHEMERAL').res({
-        content: "This server hasn't switched the rules check on. An admin turns it on in the dashboard, under **Rules & verification**.",
+        content: "This server hasn't switched the rules check on. An admin turns it on in the dashboard, under **Rules check**.",
         flags: 64,
       })
     }
@@ -715,13 +715,13 @@ async function promote(c: CommandContext<AppEnv>, guildId: string, requesterId: 
   const result = await parties.promoteOwner(c.env.DB, guildId, partyId, requesterId, targetId, rulesAccess(c.env))
 
   if (result.status === 'not_found')     return c.followup({ content: 'Party not found.', flags: 64 })
-  if (result.status === 'unauthorized')  return c.followup({ content: ownerOnly(result.data, 'transfer ownership'), flags: 64 })
-  if (result.status === 'already_owner') return c.followup({ content: "You're already the owner.", flags: 64 })
+  if (result.status === 'unauthorized')  return c.followup({ content: ownerOnly(result.data, 'make someone else the host'), flags: 64 })
+  if (result.status === 'already_owner') return c.followup({ content: "You're already the host.", flags: 64 })
   if (result.status === 'not_in')        return c.followup({ content: 'That user is not in the party.', flags: 64 })
 
   await trySyncEmbed(c.env, result.data)
 
-  return c.followup({ content: `Ownership transferred to <@${targetId}>.`, flags: 64 })
+  return c.followup({ content: `<@${targetId}> is now the host.`, flags: 64 })
 }
 
 // ── /party bump ───────────────────────────────────────────────────────────────
@@ -737,7 +737,7 @@ async function bump(c: CommandContext<AppEnv>, guildId: string, channelId: strin
   const mayBump = party.ownerId === userId || parties.isUnclaimed(party)
     || await can(c.env, guildId, actorFromInteraction(c.interaction), 'party.bump')
   if (!mayBump) {
-    return c.followup({ content: 'Only the party owner, or someone with the **Bump parties** permission, can bump the party.', flags: 64 })
+    return c.followup({ content: "Only the party's host, or someone with the **Bump parties** permission, can bump the party.", flags: 64 })
   }
 
   // A bump that lost the race to a simultaneous one posted nothing — the
@@ -783,7 +783,7 @@ function requireModerator(c: CommandContext<AppEnv>): Promise<boolean> {
   return can(c.env, c.interaction.guild_id!, actorFromInteraction(c.interaction), 'rules.moderate')
 }
 
-const NO_PERMISSION = 'You need the **Moderate rules check** permission on this server to use this.'
+const NO_PERMISSION = needsPermission('rules.moderate', 'use this')
 
 async function rulesPost(c: CommandContext<AppEnv>, guildId: string) {
   if (!(await requireModerator(c))) return c.followup({ content: NO_PERMISSION, flags: 64 })
@@ -794,7 +794,7 @@ async function rulesPost(c: CommandContext<AppEnv>, guildId: string) {
   }
   if (!gate.channelId) {
     return c.followup({
-      content: 'No rules channel is set. Pick one in the dashboard under **Rules & verification**, then try again.',
+      content: 'No rules channel is set. Pick one in the dashboard under **Rules check**, then try again.',
       flags: 64,
     })
   }
@@ -917,11 +917,11 @@ async function link(c: CommandContext<AppEnv>, guildId: string, userId: string) 
 async function adminLink(c: CommandContext<AppEnv>, guildId: string, userId: string) {
   const base = c.env.PUBLIC_BASE_URL
   if (!base || !c.env.ADMIN_SESSION_SECRET) {
-    return c.followup({ content: 'Admin login is not configured on this bot.', flags: 64 })
+    return c.followup({ content: 'Dashboard sign-in is not configured on this bot.', flags: 64 })
   }
   if (!(await isAdmin(c.env.DB, guildId, userId))) {
     return c.followup({
-      content: "You're not on this server's admin allow-list. Ask a super admin to add you in the admin panel's **Admins** page.",
+      content: "You're not a dashboard admin on this server. Ask a super admin to add you under **Permissions** in the dashboard.",
       flags: 64,
     })
   }
@@ -936,7 +936,7 @@ async function adminLink(c: CommandContext<AppEnv>, guildId: string, userId: str
   const url = `<${normalizeBaseUrl(base)}/auth/login?token=${token}>`
 
   return c.followup({
-    content: `**Admin panel login:** ${url}\n\nThis link is single-use and expires in 24 hours. Don't share it — anyone who opens it signs in as you.`,
+    content: `**Dashboard sign-in:** ${url}\n\nThis link is single-use and expires in 24 hours. Don't share it — anyone who opens it signs in as you.`,
     flags: 64,
   })
 }
@@ -945,7 +945,7 @@ async function adminLink(c: CommandContext<AppEnv>, guildId: string, userId: str
 
 async function clearAll(c: CommandContext<AppEnv>, guildId: string) {
   if (!(await can(c.env, guildId, actorFromInteraction(c.interaction), 'party.clear'))) {
-    return c.followup({ content: 'Only server admins can clear all parties.', flags: 64 })
+    return c.followup({ content: needsPermission('party.clear'), flags: 64 })
   }
 
   // History sessions close with the parties, so note them first for the audit log.

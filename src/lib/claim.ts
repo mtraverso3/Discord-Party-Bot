@@ -1,7 +1,7 @@
 import type { APIActionRowComponent, APIStringSelectComponent } from 'discord-api-types/v10'
 import type { AppBindings, PartyData } from '../types'
 import * as parties from '../store/parties'
-import { actorFromInteraction, can, permissionsFor } from './permissions'
+import { actorFromInteraction, can, needsPermission, permissionsFor } from './permissions'
 import { getUserIgn } from '../store/profiles'
 import { trySyncEmbed } from './party'
 import { rulesAccess } from './rules'
@@ -40,8 +40,8 @@ export async function claimFromInteraction(
   if (!(await perms.can('party.claim', { isPartyMember }))) {
     return {
       content: perms.state('party.claim').audience === 'members'
-        ? 'Only hosts and people in this party can claim it. Join it first.'
-        : 'Only hosts can claim parties on this server.',
+        ? 'Only people in this party can claim it. Join it first.'
+        : needsPermission('party.claim'),
     }
   }
 
@@ -78,7 +78,7 @@ export async function handOffFromInteraction(
 ): Promise<string> {
   const guildId = interaction.guild_id as string
   if (!(await can(env, guildId, actorFromInteraction(interaction), 'party.host'))) {
-    return 'Only hosts can hand a party to someone else.'
+    return needsPermission('party.host', 'pick the host for someone else')
   }
   const party = await parties.getParty(env.DB, guildId, partyId)
   if (!party) return 'This party no longer exists.'

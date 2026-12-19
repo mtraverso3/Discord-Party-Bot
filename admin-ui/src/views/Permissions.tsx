@@ -380,7 +380,7 @@ function CheckMemberSheet({ open, onOpenChange }: { open: boolean; onOpenChange:
                   </li>
                 ))}
               </ul>
-              <p className="text-xs text-muted-foreground">Party owners can also bump and invite for their own party.</p>
+              <p className="text-xs text-muted-foreground">A party's host can also bump and invite for their own party.</p>
             </>
           )}
         </div>

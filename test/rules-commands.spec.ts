@@ -88,7 +88,7 @@ describe('rules moderator commands', () => {
   ])('refuses /party %s without Manage Roles', async (name, opts) => {
     const g = guild()
     await gated(g, '700000000000000001')
-    expect(await run(g, name, opts, NO_PERMS)).toContain('Moderate rules check')
+    expect(await run(g, name, opts, NO_PERMS)).toContain('Moderate the rules check')
     // Nothing happened: no post, no state change.
     expect(discord).not.toHaveBeenCalled()
     expect((await getMember(env.DB, g, TARGET)).state).toBe('unapproved')
@@ -162,7 +162,7 @@ describe('rules moderator commands', () => {
   it('needs Manage Roles and a reason, like the other moderator commands', async () => {
     const g = guild()
     await gated(g)
-    expect(await run(g, 'rules-approve', { member: TARGET, reason: 'x' }, NO_PERMS)).toContain('Moderate rules check')
+    expect(await run(g, 'rules-approve', { member: TARGET, reason: 'x' }, NO_PERMS)).toContain('Moderate the rules check')
     expect(await run(g, 'rules-approve', { member: TARGET, reason: '  ' })).toContain('Give a reason')
     expect((await getMember(env.DB, g, TARGET)).state).toBe('unapproved')
 

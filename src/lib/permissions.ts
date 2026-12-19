@@ -70,37 +70,37 @@ interface PermissionDef {
 
 export const PERMISSIONS: Record<PermissionKey, PermissionDef> = {
   'party.host': {
-    label: 'Host parties',
-    description: 'Post unclaimed parties, hand an unclaimed party to someone, and claim any party.',
+    label: 'Manage unclaimed parties',
+    description: 'Post parties with no host, pick the host of an unclaimed party, and claim any party.',
     group: 'Parties',
     audiences: ['granted'],
     defaults: { audience: 'granted', grants: [{ type: 'discord_perm', id: 'MANAGE_GUILD' }] },
   },
   'party.host_command': {
-    label: 'Use /party host',
-    description: "Post a party from the server's default template in one step.",
+    label: 'Post from templates',
+    description: 'Post a party from a template in one step with /party host.',
     group: 'Parties',
     audiences: ['granted', 'everyone'],
     defaults: { audience: 'granted', grants: [] },
     impliedBy: ['party.host'],
-    implicit: 'Hosts',
+    implicit: 'Through Manage unclaimed parties',
   },
   'party.claim': {
     label: 'Claim parties',
-    description: 'Take over an unclaimed party and become its owner.',
+    description: 'Become the host of an unclaimed party.',
     group: 'Parties',
     audiences: ['everyone', 'members', 'granted'],
     defaults: { audience: 'everyone', grants: [] },
     impliedBy: ['party.host'],
-    implicit: 'Hosts',
+    implicit: 'Through Manage unclaimed parties',
   },
   'party.bump': {
     label: 'Bump parties',
-    description: "Bump a party they are in but don't own.",
+    description: "Bump a party they're in but don't host.",
     group: 'Parties',
     audiences: ['granted', 'everyone'],
     defaults: { audience: 'granted', grants: [] },
-    implicit: 'Party owner',
+    implicit: "The party's host",
   },
   'party.clear': {
     label: 'Clear all parties',
@@ -110,15 +110,15 @@ export const PERMISSIONS: Record<PermissionKey, PermissionDef> = {
     defaults: { audience: 'granted', grants: [] },
   },
   'client.invite': {
-    label: 'Desktop client invites',
-    description: "Send League lobby invites from the desktop client for a party they don't own.",
+    label: 'Invite from the desktop client',
+    description: "Send League lobby invites from the desktop client for a party they don't host.",
     group: 'Desktop client',
     audiences: ['granted', 'everyone'],
     defaults: { audience: 'granted', grants: [] },
-    implicit: 'Party owner',
+    implicit: "The party's host",
   },
   'rules.moderate': {
-    label: 'Moderate rules check',
+    label: 'Moderate the rules check',
     description: 'Post the rules panel and approve, revoke, reset or look up members with /party rules.',
     group: 'Rules check',
     audiences: ['granted'],
@@ -133,6 +133,11 @@ export function isPermissionKey(v: unknown): v is PermissionKey {
 
 export function permissionDef(key: PermissionKey): PermissionDef {
   return PERMISSIONS[key]
+}
+
+/** The refusal shown when someone lacks `key`, naming it as the dashboard does. */
+export function needsPermission(key: PermissionKey, toDo?: string): string {
+  return `You need the **${PERMISSIONS[key].label}** permission on this server${toDo ? ` to ${toDo}` : ''}.`
 }
 
 export function defaultState(key: PermissionKey): PermissionState {

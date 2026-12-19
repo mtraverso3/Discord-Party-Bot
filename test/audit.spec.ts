@@ -240,7 +240,7 @@ describe('Discord actions', () => {
   it('does not record a refused /party clear', async () => {
     const g = newGuild()
     await seedParty(g)
-    expect(await run(g, 'clear', {}, '0')).toContain('Only server admins')
+    expect(await run(g, 'clear', {}, '0')).toContain('Clear all parties')
     expect(await getAudit(env.DB, g)).toEqual([])
   })
 

@@ -44,7 +44,7 @@ export function AdminsCard({ superAdmin }: { superAdmin: boolean }) {
   }
 
   const remove = async (a: Admin) => {
-    if (!(await confirm(`Remove ${a.displayName || a.userId} from the admin allow-list? They will lose access at their next sign-in.`, 'Remove'))) return
+    if (!(await confirm(`Remove ${a.displayName || a.userId} from the dashboard admins? They will lose access at their next sign-in.`, 'Remove'))) return
     try {
       await api(`/admins/${a.userId}`, { method: 'DELETE' })
       setData(admins.filter(x => x.userId !== a.userId))
@@ -59,7 +59,7 @@ export function AdminsCard({ superAdmin }: { superAdmin: boolean }) {
         <CardHeader className="pb-5">
           <CardTitle>Full access</CardTitle>
           <CardDescription>
-            Members with Discord's Administrator permission, and these PartyBot admins, can do everything below.
+            Members with Discord's Administrator permission, and these dashboard admins, can do everything below.
             Admins sign in to this dashboard with <Mono>/party admin</Mono>.
             {!superAdmin && ' Only super admins can change this list.'}
           </CardDescription>
@@ -77,7 +77,7 @@ export function AdminsCard({ superAdmin }: { superAdmin: boolean }) {
         )}
         {admins.length === 0 ? (
           <div className="border-t p-6">
-            <EmptyState icon={<ShieldCheck />} title="No Discord admins yet" className="border-0 bg-transparent py-6">
+            <EmptyState icon={<ShieldCheck />} title="No dashboard admins yet" className="border-0 bg-transparent py-6">
               Add one above, or seed the first admin with <Mono>wrangler d1 execute</Mono> (see docs/admin-ui.md).
             </EmptyState>
           </div>

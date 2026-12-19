@@ -14,21 +14,21 @@ assets alike.
 - **Guild picker**: the servers the bot is in. It remembers your last one.
 - **Dashboard**: party, member and queue stats, a per-game breakdown, and
   upcoming auto-disbands.
-- **Parties**: everything the owner commands can do (edit, close/open, members,
+- **Parties**: everything the host commands can do (edit, close/open, members,
   queue, banlist, disband) plus search and sort, auto-refresh, queue reordering,
   embed bumping, and creating a party on a member's behalf or unclaimed (no
-  owner yet; promote a member to give it one).
+  host yet; promote a member to make them host).
 - **Templates**: reusable party blueprints (title, description, game, cap, voice
   channel, banlist) that spin up a party for any member in one form. `{host}`
-  in the title becomes the owner's name. Each template also sets how
+  in the title becomes the host's name. Each template also sets how
   [`/party host`](commands.md#starting-from-a-template) starts it: whether it
   is the default, whether it starts unclaimed, and which channel it posts in.
 - **History**: every past and present party, with a timeline of who came and
   went and the League games played (champions, teams, win/loss).
-- **Users**: a member profile deep-linked by ID, with per-game IGNs, admin
+- **Profiles**: a member profile deep-linked by ID, with per-game IGNs, admin
   notes, party history, League games, live stats, and a jump to their current
   party.
-- **Rules & verification**: the [rules check](rules-check.md), covering the
+- **Rules check**: the [rules check](rules-check.md), covering the
   rules pages, the quiz, and member approvals.
 - **Audit log**: the last 1000 admin actions, loaded 100 at a time, with the
   acting admin's email, or Discord name for Discord-identity admins. Each entry
@@ -48,9 +48,9 @@ assets alike.
 - **Permissions**: who can do what on the server. The **Full access** card
   lists the dashboard admins, who sign in via `/party admin` (only super
   admins can change it); they and members with Discord's Administrator
-  permission pass every check. Below it, each permission (host parties, use
-  `/party host`, claim, bump, clear, desktop client invites, moderate the
-  rules check) has an audience (everyone, only those listed, or for claiming,
+  permission pass every check. Below it, each permission (manage unclaimed
+  parties, post from templates, claim, bump, clear, invite from the desktop
+  client, moderate the rules check) has an audience (everyone, only those listed, or for claiming,
   the party's own members) and a list of Discord roles, members, and Discord
   permissions such as Manage Server. Changes save as you make them, with an
   undo. **Check a member** shows what one person can do and why. Old links to

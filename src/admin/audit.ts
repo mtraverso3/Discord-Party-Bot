@@ -343,7 +343,7 @@ async function describe(input: DescribeInput): Promise<AuditDescription | null> 
       const u = userRef(id, label)
       const who = label ?? id
       if (mm[2] === '/approve') return { action: 'party.queue.approve', summary: `Let ${who} into party ${name} from the queue`, target: ref, details: { refs: [u] } }
-      if (mm[2] === '/promote') return { action: 'party.promote', summary: `Made ${who} the owner of party ${name}`, target: ref, details: { refs: [u] } }
+      if (mm[2] === '/promote') return { action: 'party.promote', summary: `Made ${who} the host of party ${name}`, target: ref, details: { refs: [u] } }
       if (!mm[2] && method === 'DELETE') return { action: 'party.member.remove', summary: `Removed ${who} from party ${name}`, target: ref, details: { refs: [u] } }
     }
     const qmv = sub.match(/^\/queue\/([^/]+)\/move$/)

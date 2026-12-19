@@ -562,7 +562,7 @@ function MemberRow({ member: m, isSelf, lobbyExists, inLobby, playingAs, champio
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1.5 truncate text-[0.8rem] font-medium">
           <span className="truncate">{m.displayName}{isSelf ? ' (you)' : ''}</span>
-          {m.isOwner && <Crown className="size-3.5 shrink-0 text-warning" aria-label="Party owner" />}
+          {m.isOwner && <Crown className="size-3.5 shrink-0 text-warning" aria-label="Party host" />}
         </p>
         <p className="truncate text-[0.7rem] text-muted-foreground"
           title={playingAs ? `In the lobby as ${playingAs} — update it with /party ign in Discord` : undefined}>

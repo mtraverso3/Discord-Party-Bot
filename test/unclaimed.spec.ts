@@ -227,7 +227,7 @@ describe('Claim button and hand-off picker', () => {
 
     const refused = context(g, A, 'UNC001')
     await handleClaimButton(refused.c)
-    expect(refused.sent.at(-1).content).toContain('Only hosts')
+    expect(refused.sent.at(-1).content).toContain('Claim parties')
     expect(parties.isUnclaimed((await parties.getParty(env.DB, g, 'UNC001'))!)).toBe(true)
 
     const manager = context(g, C, 'UNC001', { permissions: MANAGE_GUILD })
@@ -259,7 +259,7 @@ describe('Claim button and hand-off picker', () => {
     // Not a host: the picker refuses.
     const sneaky = context(g, A, 'UNC001', { values: [A] })
     await handleHandoffSelect(sneaky.c)
-    expect(sneaky.sent.at(-1).content).toContain('Only hosts')
+    expect(sneaky.sent.at(-1).content).toContain('Manage unclaimed parties')
 
     const pick = context(g, HOST, 'UNC001', { permissions: MANAGE_GUILD, values: [B] })
     await handleHandoffSelect(pick.c)
