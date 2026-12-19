@@ -30,7 +30,7 @@ import { Templates } from './views/Templates'
 import { Users } from './views/Users'
 import { History } from './views/History'
 import { Audit } from './views/Audit'
-import { Admins } from './views/Admins'
+import { Permissions } from './views/Permissions'
 import { Settings } from './views/Settings'
 import { Games } from './views/Games'
 import { Rules } from './views/Rules'
@@ -59,13 +59,13 @@ const NAV: { label: string; tabs: Tab[] }[] = [
     tabs: [
       { id: 'users', label: 'Users', icon: <UserSearch />, desc: 'Look up a member — IGN profile, admin notes, party history, and games played.', detail: 'Profile' },
       { id: 'rules', label: 'Rules & verification', icon: <ShieldCheck />, desc: 'Manage the rules quiz, queue approval, and member verification history.' },
-      { id: 'admins', label: 'Admins', icon: <ShieldUser />, desc: 'Discord users allowed to sign in to this server via /party admin.' },
     ],
   },
   {
     label: 'Configuration',
     tabs: [
       { id: 'games', label: 'Games', icon: <Gamepad2 />, desc: 'The games members can pick for a party — built-ins plus your own, each switchable on or off.' },
+      { id: 'permissions', label: 'Permissions', icon: <ShieldUser />, desc: 'Who can do what on this server. Grant each permission to Discord roles, to members, or to everyone; changes apply at once.' },
       { id: 'settings', label: 'Settings', icon: <SettingsIcon />, desc: 'Guild-wide limits enforced by the bot.' },
       { id: 'audit', label: 'Audit log', icon: <ScrollText />, desc: 'Admin actions taken in this panel and in Discord, with what changed.' },
     ],
@@ -79,7 +79,8 @@ function currentRoute(): { tab: string; sub: string | null } {
   let h = location.hash || ''
   if (h.startsWith('#/')) h = h.slice(2)
   else if (h.startsWith('#')) h = h.slice(1)
-  const [seg = '', sub] = h.split('/')
+  const [first = '', sub] = h.split('/')
+  const seg = first === 'admins' ? 'permissions' : first   // the Admins page moved into Permissions
   return TABS.some(t => t.id === seg) ? { tab: seg, sub: sub ? decodeURIComponent(sub) : null } : { tab: 'dashboard', sub: null }
 }
 
@@ -415,7 +416,7 @@ function TabView({ tab, superAdmin }: { tab: string; superAdmin: boolean }) {
       case 'history': return <History />
       case 'users': return <Users />
       case 'audit': return <Audit />
-      case 'admins': return <Admins superAdmin={superAdmin} />
+      case 'permissions': return <Permissions superAdmin={superAdmin} />
       case 'games': return <Games />
       case 'settings': return <Settings />
       case 'rules': return <Rules />

@@ -2,6 +2,7 @@ import type { AppBindings, GuildSettings, PartyData, PartyTemplate, RulesGate } 
 import type { AuditChange, AuditRef } from '../store/audit'
 import * as parties from '../store/parties'
 import * as history from '../store/history'
+import { getGuildSettings } from '../store/settings'
 import { getTemplate } from '../store/templates'
 import { listAdmins, type AdminUser } from '../store/adminAuth'
 import { getUserProfile } from '../store/profiles'
@@ -9,7 +10,9 @@ import { getRulesGate } from '../store/rules'
 import { getMemberDisplayName } from '../lib/discord'
 import { describeRulesMember, partyRef, quoted, userRef, type AuditDescription } from '../lib/audit'
 import { log } from '../lib/telemetry'
-import { settingsView } from './api'
+import { getGuildPermissions } from '../store/permissions'
+import { isPermissionKey, permissionDef, type Grant, type PermissionState } from '../lib/permissions'
+import { describeGrants, listRoles } from './permissions'
 
 // Turns a successful dashboard mutation into a readable audit entry. The
 // handlers in api.ts stay as they are: we look at the state just before the
@@ -25,6 +28,7 @@ export interface AuditSnapshot {
   admins?: AdminUser[]
   igns?: Record<string, string>
   gate?: RulesGate | null
+  permission?: PermissionState
 }
 
 
@@ -54,13 +58,15 @@ export async function snapshotForAudit(
     }
     // Compare like with like: the response is the Settings page's view, which
     // folds the access permissions back in as plain fields.
-    if (path === '/settings') snap.settings = await settingsView(env, guildId) as GuildSettings
+    if (path === '/settings') snap.settings = await getGuildSettings(env.DB, guildId)
     const tm = path.match(TEMPLATE_PATH)
     if (tm) snap.template = await getTemplate(env.DB, guildId, tm[1]!) ?? undefined
     if (/^\/admins\/[^/]+$/.test(path)) snap.admins = await listAdmins(env.DB, guildId)
     const um = path.match(/^\/users\/([^/]+)\/profile$/)
     if (um) snap.igns = (await getUserProfile(env.DB, um[1]!)).igns
     if (path === '/rules/connect') snap.gate = await getRulesGate(env.DB, guildId)
+    const perm = path.match(/^\/permissions\/([a-z_.]+)$/)?.[1]
+    if (perm && isPermissionKey(perm)) snap.permission = (await getGuildPermissions(env.DB, guildId))[perm]
   } catch (e) {
     log.warn('audit snapshot failed', { guildId, error: e })
   }
@@ -85,10 +91,6 @@ const FIELD_LABELS: Record<string, string> = {
   defaultCap: 'default cap',
   customGames: 'custom games',
   disabledGames: 'disabled games',
-  clientInviters: 'desktop client inviters',
-  partyBumpers: 'party bumpers',
-  claimPolicy: 'claim policy',
-  hostPolicy: 'host policy',
   enabled: 'rules check',
   defaultRequired: 'rules check by default',
 }
@@ -151,7 +153,7 @@ async function memberName(env: AppBindings, guildId: string, userId: string): Pr
 
 const PARTY_FIELDS = ['name', 'description', 'maxSize', 'game', 'voiceChannelId', 'rulesRequired']
 const TEMPLATE_FIELDS = ['label', 'name', 'description', 'game', 'maxSize', 'voiceChannelId', 'channelId', 'rulesRequired', 'hostMode', 'isDefault']
-const SETTINGS_FIELDS = ['maxParties', 'defaultCap', 'customGames', 'disabledGames', 'clientInviters', 'partyBumpers', 'claimPolicy', 'hostPolicy']
+const SETTINGS_FIELDS = ['maxParties', 'defaultCap', 'customGames', 'disabledGames']
 
 // ── Describe ──────────────────────────────────────────────────────────────────
 
@@ -391,6 +393,12 @@ async function describe(input: DescribeInput): Promise<AuditDescription | null> 
     }
   }
 
+  // ── Permissions
+  const permKey = path.match(/^\/permissions\/([a-z_.]+)$/)?.[1]
+  if (permKey && method === 'PATCH' && isPermissionKey(permKey)) {
+    return describePermissionChange(env, guildId, permKey, before.permission, result)
+  }
+
   // ── Rules check
   if (path === '/rules/connect') {
     const after = { enabled: body?.enabled === undefined ? true : body.enabled === true, defaultRequired: body?.defaultRequired }
@@ -432,6 +440,46 @@ async function describe(input: DescribeInput): Promise<AuditDescription | null> 
   }
 
   return null
+}
+
+const AUDIENCE_TEXT: Record<string, string> = {
+  everyone: 'everyone', granted: 'only those granted', members: 'party members',
+}
+
+async function describePermissionChange(
+  env: AppBindings, guildId: string, key: Parameters<typeof permissionDef>[0],
+  before: PermissionState | undefined, result: any,
+): Promise<AuditDescription> {
+  const label = permissionDef(key).label
+  const target: AuditRef = { type: 'permission', id: key, label }
+  const after: { audience?: string; grants?: (Grant & { name?: string })[] } = result ?? {}
+  const id = (g: Grant) => `${g.type}:${g.id}`
+  const was = new Set((before?.grants ?? []).map(id))
+  const now = new Set((after.grants ?? []).map(id))
+  const roles = await listRoles(env, guildId)
+  const removedGrants = (before?.grants ?? []).filter(g => !now.has(id(g)))
+  const removedNamed = await describeGrants(env, guildId, removedGrants, roles)
+  const name = (g: Grant & { name?: string }) => g.type === 'role' ? `@${g.name ?? g.id}` : g.name ?? g.id
+  const added = (after.grants ?? []).filter(g => !was.has(id(g))).map(name)
+  const removed = removedNamed.map(name)
+
+  const changes: AuditChange[] = []
+  const parts: string[] = []
+  if (added.length || removed.length) {
+    changes.push({ field: 'grants', added, removed })
+    if (added.length) parts.push(`added ${added.join(', ')}`)
+    if (removed.length) parts.push(`removed ${removed.join(', ')}`)
+  }
+  if (before && after.audience && before.audience !== after.audience) {
+    changes.push({ field: 'audience', from: before.audience, to: after.audience })
+    parts.push(`set it to ${AUDIENCE_TEXT[after.audience] ?? after.audience}`)
+  }
+  return {
+    action: 'permission.update',
+    summary: parts.length ? `Changed ${label}: ${parts.join('; ')}` : `Saved ${label} with no changes`,
+    target,
+    details: changes.length ? { changes } : undefined,
+  }
 }
 
 async function createdParty(env: AppBindings, guildId: string, party: any): Promise<{ ref: AuditRef; refs: AuditRef[]; ownerNote: string }> {

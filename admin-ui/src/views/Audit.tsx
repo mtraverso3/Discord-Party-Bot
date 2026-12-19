@@ -33,12 +33,13 @@ function discordIdOf(email?: string): string | null {
 
 // ── Kinds (for the type filter) ──────────────────────────────────────────────
 
-type Kind = 'party' | 'template' | 'settings' | 'admin' | 'user' | 'rules' | 'other'
+type Kind = 'party' | 'template' | 'settings' | 'permission' | 'admin' | 'user' | 'rules' | 'other'
 
 const KIND_LABEL: Record<Kind, string> = {
   party: 'Parties',
   template: 'Templates',
   settings: 'Settings',
+  permission: 'Permissions',
   admin: 'Admins',
   user: 'Members',
   rules: 'Rules check',
@@ -50,6 +51,7 @@ function kindOf(entry: AuditEntry): Kind {
   if (key === 'party' || key === 'parties' || key === 'clear') return 'party'
   if (key === 'template' || key === 'templates') return 'template'
   if (key === 'settings') return 'settings'
+  if (key === 'permission' || key === 'permissions') return 'permission'
   if (key === 'admin' || key === 'admins') return 'admin'
   if (key === 'user' || key === 'users') return 'user'
   if (key === 'rules') return 'rules'
@@ -128,7 +130,8 @@ function hrefOf(ref: AuditRef, entry: AuditEntry, live: Map<string, Party>): str
     case 'template': return '#/templates'
     case 'settings': return '#/settings'
     case 'rules': return '#/rules'
-    case 'admin': return '#/admins'
+    case 'admin': return '#/permissions'
+    case 'permission': return '#/permissions'
     case 'channel': return guildId ? `https://discord.com/channels/${guildId}/${ref.id}` : null
     default: return null
   }
@@ -212,6 +215,8 @@ const FIELD_LABEL: Record<string, string> = {
   partyBumpers: 'Party bumpers',
   claimPolicy: 'Claim policy',
   hostPolicy: 'Host policy',
+  grants: 'Granted to',
+  audience: 'Who has it',
   enabled: 'Rules check',
   defaultRequired: 'Rules check by default',
 }

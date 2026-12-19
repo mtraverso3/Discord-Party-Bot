@@ -73,7 +73,7 @@ so the queue survives for a moderator to sort out.
 
 ## Admins are exempt
 
-Anyone on the server's admin list (the **Admins** tab) can join without passing
+Anyone on the server's admin list (the **Full access** card under **Permissions**) can join without passing
 the check, so the people responsible for the rules cannot be locked out by them.
 They are warned every time instead, in the same private reply that confirms the
 join, and the periodic sweep leaves them alone.

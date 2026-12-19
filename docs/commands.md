@@ -23,8 +23,10 @@ command unless the command posts something on purpose.
 ## Unclaimed parties
 
 A host can post a party nobody owns yet, for example to put up tonight's
-lobby before whoever runs it is online. Hosts are dashboard admins for the
-server and members with **Manage Server**. Posting one doesn't put you in it,
+lobby before whoever runs it is online. Hosts are members with the **Host
+parties** permission: by default dashboard admins and members with **Manage
+Server**, changeable under **Permissions** in the dashboard. Posting one
+doesn't put you in it,
 so you can post several.
 
 - Anyone can join or queue right away. The embed is blurple, shows
@@ -59,7 +61,8 @@ private, like every other `/party` reply.
 
 By default only hosts can run it: server admins (members with **Manage Server**
 or **Administrator**) and PartyBot admins (the dashboard admins for the
-server). **Settings → /party host** in the dashboard can open it to everyone.
+server). The **Use /party host** permission in the dashboard can open it to
+everyone, or to chosen roles and members.
 
 ## Owner commands
 
@@ -75,7 +78,7 @@ server). **Settings → /party host** in the dashboard can open it to everyone.
 | `/party deny @user` | Remove a player from the queue |
 | `/party remove @user` | Remove a member |
 | `/party promote @user` | Transfer ownership to another member |
-| `/party bump` | Repost the embed at the bottom of the channel (owner or a designated bumper) |
+| `/party bump` | Repost the embed at the bottom of the channel (owner, or anyone with the **Bump parties** permission) |
 | `/party disband` | Disband the party |
 
 ## Rules check

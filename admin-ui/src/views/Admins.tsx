@@ -6,7 +6,6 @@ import { useToast } from '../components/Toast'
 import { Avatar } from '../components/Avatar'
 import { UserPicker, type UserPickerHandle } from '../components/UserPicker'
 import { EmptyState, ErrorNote, Mono, PageSkeleton } from '../components/common'
-import { Alert, AlertDescription } from '../components/ui/alert'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
@@ -15,7 +14,12 @@ import { fmtAbs, relTime } from '../lib/time'
 import { useLoad } from '../lib/useLoad'
 import type { Admin } from '../types'
 
-export function Admins({ superAdmin }: { superAdmin: boolean }) {
+/**
+ * The Full access row of the Permissions page: the server's dashboard admins.
+ * They, and members with Discord's Administrator permission, pass every
+ * permission check. Only super admins can change the list.
+ */
+export function AdminsCard({ superAdmin }: { superAdmin: boolean }) {
   const toast = useToast()
   const confirm = useConfirm()
   const { data: admins, error, setData } = useLoad(() => api<Admin[]>('/admins'))
@@ -23,7 +27,7 @@ export function Admins({ superAdmin }: { superAdmin: boolean }) {
   const picker = useRef<UserPickerHandle>(null)
 
   if (error) return <ErrorNote>Error: {error}</ErrorNote>
-  if (!admins) return <PageSkeleton rows={3} />
+  if (!admins) return <PageSkeleton rows={2} />
 
   const add = async (userId: string, displayName?: string) => {
     if (!/^\d{15,21}$/.test(userId)) { toast('Enter a valid Discord user ID', 'err'); return }
@@ -51,21 +55,14 @@ export function Admins({ superAdmin }: { superAdmin: boolean }) {
   }
 
   return (
-    <div className="max-w-4xl space-y-4">
-      <Alert variant="info">
-        <ShieldCheck />
-        <AlertDescription className="text-foreground/80">
-          <p>
-            These Discord users can run <Mono className="text-foreground">/party admin</Mono> to get a single-use link that signs them in to
-            <strong className="text-foreground"> this server only</strong>. Only super admins can add or remove admins.
-          </p>
-        </AlertDescription>
-      </Alert>
-
       <Card className="gap-0 overflow-hidden pb-0">
         <CardHeader className="pb-5">
-          <CardTitle>Discord admin allow-list</CardTitle>
-          <CardDescription>{admins.length} {admins.length === 1 ? 'admin' : 'admins'} for this server</CardDescription>
+          <CardTitle>Full access</CardTitle>
+          <CardDescription>
+            Members with Discord's Administrator permission, and these PartyBot admins, can do everything below.
+            Admins sign in to this dashboard with <Mono>/party admin</Mono>.
+            {!superAdmin && ' Only super admins can change this list.'}
+          </CardDescription>
         </CardHeader>
         {superAdmin && (
           <CardContent className="pb-5">
@@ -130,6 +127,5 @@ export function Admins({ superAdmin }: { superAdmin: boolean }) {
           </div>
         )}
       </Card>
-    </div>
   )
 }

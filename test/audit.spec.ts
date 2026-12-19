@@ -141,14 +141,28 @@ describe('dashboard actions', () => {
 
   it('diffs guild settings, lists included', async () => {
     const g = newGuild()
-    expect((await call(g, 'PATCH', '/settings', { defaultCap: 7, partyBumpers: [MEMBER] })).status).toBe(200)
+    expect((await call(g, 'PATCH', '/settings', { defaultCap: 7, customGames: ['Deadlock'] })).status).toBe(200)
     const [e] = await getAudit(env.DB, g)
     expect(e!.action).toBe('settings.update')
-    expect(e!.summary).toBe('Updated settings: default cap, party bumpers')
+    expect(e!.summary).toBe('Updated settings: default cap, custom games')
     expect(e!.details?.changes).toEqual([
       { field: 'defaultCap', from: 10, to: 7 },
-      { field: 'partyBumpers', added: [MEMBER], removed: [] },
+      { field: 'customGames', added: ['Deadlock'], removed: [] },
     ])
+  })
+
+  it('says which grants a permission change added and removed', async () => {
+    const g = newGuild()
+    expect((await call(g, 'PATCH', '/permissions/party.bump', {
+      audience: 'granted', grants: [{ type: 'user', id: MEMBER }],
+    })).status).toBe(200)
+    expect((await call(g, 'PATCH', '/permissions/party.bump', {
+      audience: 'everyone', grants: [{ type: 'discord_perm', id: 'MANAGE_ROLES' }],
+    })).status).toBe(200)
+    const [latest, first] = await getAudit(env.DB, g)
+    expect(first).toMatchObject({ action: 'permission.update', summary: 'Changed Bump parties: added Sammy' })
+    expect(latest!.summary).toBe('Changed Bump parties: added Manage Roles; removed Sammy; set it to everyone')
+    expect(latest!.target).toMatchObject({ type: 'permission', id: 'party.bump', label: 'Bump parties' })
   })
 
   it('names the template a party was started from', async () => {

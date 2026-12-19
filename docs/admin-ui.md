@@ -41,15 +41,22 @@ assets alike.
   member, the live party (or its history once it's gone) and the settings
   page; click an entry to see what changed. Filter by where the action was
   taken (dashboard or Discord) and by type.
-- **Admins**: the Discord users allowed to sign in via `/party admin`.
 - **Games**: the server's game list. A few games are built in (League regions
   first, since the desktop client and match tracking are League-only); add
   your own custom games and switch any game on or off. Changes save
   immediately. Discord's select menus cap the enabled list at 25.
-- **Settings**: the per-guild limits the bot enforces, such as max concurrent
-  parties, default player cap and desktop client inviters, who may claim
-  an [unclaimed party](commands.md#unclaimed-parties), and who may use
-  [`/party host`](commands.md#starting-from-a-template).
+- **Permissions**: who can do what on the server. The **Full access** card
+  lists the dashboard admins, who sign in via `/party admin` (only super
+  admins can change it); they and members with Discord's Administrator
+  permission pass every check. Below it, each permission (host parties, use
+  `/party host`, claim, bump, clear, desktop client invites, moderate the
+  rules check) has an audience (everyone, only those listed, or for claiming,
+  the party's own members) and a list of Discord roles, members, and Discord
+  permissions such as Manage Server. Changes save as you make them, with an
+  undo. **Check a member** shows what one person can do and why. Old links to
+  the Admins page open this one.
+- **Settings**: the per-guild limits the bot enforces: max concurrent parties
+  and the default player cap.
 
 ## Setup
 
@@ -84,7 +91,7 @@ fronts `/admin*`; only the way a session is obtained changes.
 **Super admins vs. magic-link admins.** Signing in with a real email through
 Cloudflare Access makes you a **super admin**: you see and manage every guild,
 and you are the only one who can add or remove magic-link admins.
-**Magic-link admins** are added per guild on the **Admins** page and sign in via
+**Magic-link admins** are added per guild on the **Permissions** page and sign in via
 `/party admin`. They are scoped to the guild that granted them access, so they
 only ever see that server, and they cannot touch the allow-list. The allow-list
 is checked on every API call, so removing someone locks them out at once, even
@@ -111,7 +118,7 @@ parses it back out to pin the session to that one guild.
 
 Access mints its own JWT as usual, so the in-Worker verification and the audit
 trail are unchanged; actions are attributed to the Discord user and shown by
-name on the **Admins** and **Audit** pages. Email SSO keeps working alongside
+name on the **Permissions** and **Audit** pages. Email SSO keeps working alongside
 this.
 
 The OIDC and login endpoints (`/oidc/*`, `/auth/*`,
