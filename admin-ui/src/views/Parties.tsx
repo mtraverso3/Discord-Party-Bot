@@ -1,5 +1,5 @@
 import {
-  ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Crown, Ellipsis, Lock, LockOpen, Megaphone, Moon, Plus,
+  ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Crown, Ellipsis, Lock, LockOpen, Megaphone, Plus,
   RefreshCw, Search, Swords, Timer, Trash2, UserMinus, UserPlus, UserRound, Volume1, Volume2, VolumeX, X,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -807,12 +807,6 @@ function MemberRow({ p, m, avatarUrl, onPromote, onRemove, confirmPromote }: {
         avatarUrl={avatarUrl}
         badges={<>
           {isOwner && <Badge variant="warning" className="px-1.5"><Crown />Host</Badge>}
-          {m.away && (
-            <Tooltip>
-              <TooltipTrigger asChild><Moon className="size-3.5 text-muted-foreground" aria-label="Marked as away" /></TooltipTrigger>
-              <TooltipContent>Marked as away</TooltipContent>
-            </Tooltip>
-          )}
         </>}
       />
       <DropdownMenu>

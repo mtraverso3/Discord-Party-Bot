@@ -127,14 +127,14 @@ describe('party buttons read the party ID after the ";"', () => {
     expect(followups().at(-1)!.body.content).not.toContain('no longer exists')
   })
 
-  it('Queue, Away and Leave act on that party too', async () => {
+  it('Queue and Leave act on that party, and the old away button is answered', async () => {
     const g = guild()
     await makeParty(g)
     await button(g, OTHER, 'party_queue;RTR001')
     expect((await parties.getParty(env.DB, g, 'RTR001'))!.members.map(m => m.userId)).toContain(OTHER)
 
     await button(g, OTHER, 'party_away;RTR001')
-    expect((await parties.getParty(env.DB, g, 'RTR001'))!.members.find(m => m.userId === OTHER)!.away).toBe(true)
+    expect(followups().at(-1)!.body.content).toContain('removed')
 
     await button(g, OTHER, 'party_leave;RTR001')
     expect((await parties.getParty(env.DB, g, 'RTR001'))!.members.map(m => m.userId)).toEqual([OWNER])

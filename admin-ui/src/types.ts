@@ -6,7 +6,6 @@ export interface PartyMember {
   username: string
   displayName: string
   ign?: string
-  away?: boolean
   joinedAt: number
 }
 

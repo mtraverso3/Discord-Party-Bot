@@ -41,19 +41,16 @@ export function buildPartyEmbed(party: PartyData, rulesEnforced = party.rulesReq
   const memberLines = party.members.map((m, i) => {
     const ign = m.ign ? ` *(${m.ign})*` : ''
     const host = m.userId === party.ownerId ? ' 👑' : ''
-    const away = m.away ? ' 💤' : ''
     const assigned = party.banlist?.assignments[m.userId]
     const ban = assigned ? ` · 🚫 **${assigned}**` : ''
-    return `${listNumber(i, party.members.length)} <@${m.userId}>${host}${away}${ign}${ban}`
+    return `${listNumber(i, party.members.length)} <@${m.userId}>${host}${ign}${ban}`
   })
   const queueLines = party.queue.map((q, i) => {
     const ign = q.ign ? ` *(${q.ign})*` : ''
     return `${listNumber(i, party.queue.length)} <@${q.userId}>${ign}`
   })
 
-  const awayCount = party.members.filter(m => m.away).length
   const membersName = `Members — ${party.members.length}/${party.maxSize}`
-    + (awayCount > 0 ? ` · 💤 ${awayCount} away` : '')
   const queueName = `Queue — ${party.queue.length} waiting`
   const voice = party.voiceChannelId
     ? { name: 'Voice Channel', value: `<#${party.voiceChannelId}>`, inline: true }
@@ -175,9 +172,7 @@ export function buildPartyComponents(party: PartyData) {
     : { type: 2, style: 3, label: 'Join', custom_id: `party_join;${party.id}` }
 
   const leaveButton = { type: 2, style: 4, label: 'Leave', custom_id: `party_leave;${party.id}` }
-  // Members toggle a 💤 marker next to their name.
-  const awayButton = { type: 2, style: 2, label: '💤 Away', custom_id: `party_away;${party.id}` }
-  const buttons: object[] = [joinButton, leaveButton, awayButton]
+  const buttons: object[] = [joinButton, leaveButton]
   // Only while nobody owns it; the embed loses the button once it's claimed.
   if (unclaimed(party)) buttons.push({ type: 2, style: 1, label: 'Claim', custom_id: `party_claim;${party.id}` })
 
@@ -207,7 +202,7 @@ export function buildHelpEmbed(page: number) {
         },
         {
           name: '3. Join a party',
-          value: 'Press **Join** on a party message, or find one with `/party list` and run `/party join`.\n\n`/party leave` leaves it. **💤 Away** marks you as away; press it again when you\'re back.',
+          value: 'Press **Join** on a party message, or find one with `/party list` and run `/party join`.\n\n`/party leave` leaves it.',
         },
         {
           name: '4. Rules check (some servers)',
