@@ -242,13 +242,13 @@ function TemplateForm({ t, settings, voiceChannels, textChannels, onSaved, onCan
             checked={isDefault}
             onCheckedChange={setIsDefault}
             title="Default template"
-            description="/party host uses this one when no template is named. Only one template can be the default."
+            description="/party host posts this one. Only one template can be the default."
           />
           <CheckboxCard
             checked={unclaimed}
             onCheckedChange={setUnclaimed}
             title="Start unclaimed"
-            description="Preselects “Nobody yet”: the party goes up with no owner and one of the players claims it. The host can still pick “Me”."
+            description="The party goes up with no owner and one of the players claims it. Otherwise whoever runs /party host owns it."
           />
           <Field label="Post in" hint="Leave empty to post where the command is run.">
             <ChannelSelect channels={textChannels} value={channel} onChange={setChannel} allowNone />

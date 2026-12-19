@@ -246,7 +246,7 @@ export function buildHelpEmbed(page: number) {
         },
         {
           name: 'Start from a template',
-          value: "Hosts can start one of the server's saved templates with `/party host`, or `/party host template:` to pick one. A short form opens already filled in; choose whether you run it or it goes up unclaimed.",
+          value: "Hosts can post the server's default template with `/party host` (or another with `template:`). It goes up right away, run by you or unclaimed, as the template says.",
         },
       ],
       footer: { text: 'Page 2 / 3 · Owner Controls' },
