@@ -56,6 +56,12 @@ export interface PartyTemplate {
   maxSize: number
   voiceChannelId?: string
   banlist?: string
+  /** Who runs a party started with /party host: whoever ran it, or nobody yet. */
+  hostMode: 'runner' | 'unclaimed'
+  /** The template /party host uses when none is named. */
+  isDefault: boolean
+  /** Where /party host posts it; unset = the channel the command ran in. */
+  channelId?: string
   createdAt: number
   updatedAt: number
 }

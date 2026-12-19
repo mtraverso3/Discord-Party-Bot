@@ -244,6 +244,10 @@ export function buildHelpEmbed(page: number) {
           name: 'Unclaimed parties',
           value: "Hosts can post a party with nobody in charge: `/party create unclaimed:True`. Anyone can join it right away. Whoever claims it with the **Claim** button or `/party claim` becomes its owner (anyone can, unless the server limits claiming to hosts). Unclaimed parties can't be closed, and auto-disband after 12h idle.",
         },
+        {
+          name: 'Start from a template',
+          value: "Hosts can start one of the server's saved templates with `/party host`, or `/party host template:` to pick one. A short form opens already filled in; choose whether you run it or it goes up unclaimed.",
+        },
       ],
       footer: { text: 'Page 2 / 3 · Owner Controls' },
     }

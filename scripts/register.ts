@@ -52,6 +52,14 @@ const commands = [
       },
       {
         type: 1,
+        name: 'host',
+        description: 'Start a party from one of this server\'s templates (hosts only)',
+        options: [
+          { type: 3, name: 'template', description: 'Template to use (defaults to the server\'s default)', required: false, autocomplete: true },
+        ],
+      },
+      {
+        type: 1,
         name: 'claim',
         description: 'Take over an unclaimed party and run it',
         options: [

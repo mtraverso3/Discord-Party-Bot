@@ -19,7 +19,10 @@ assets alike.
   embed bumping, and creating a party on a member's behalf or unclaimed (no
   owner yet; promote a member to give it one).
 - **Templates**: reusable party blueprints (title, description, game, cap, voice
-  channel, banlist) that spin up a party for any member in one form.
+  channel, banlist) that spin up a party for any member in one form. `{host}`
+  in the title becomes the owner's name. Each template also sets how
+  [`/party host`](commands.md#starting-from-a-template) starts it: whether it
+  is the default, whether it starts unclaimed, and which channel it posts in.
 - **History**: every past and present party, with a timeline of who came and
   went and the League games played (champions, teams, win/loss).
 - **Users**: a member profile deep-linked by ID, with per-game IGNs, admin

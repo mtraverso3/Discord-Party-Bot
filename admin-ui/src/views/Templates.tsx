@@ -1,4 +1,4 @@
-import { Ellipsis, FileStack, Mic, Pencil, Play, Plus, ShieldCheck, Ban, Trash2, Users } from 'lucide-react'
+import { Ellipsis, FileStack, Hash, Mic, Pencil, Play, Plus, ShieldCheck, Ban, Trash2, Users } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import { defaultGame, gameChoices } from '../games'
@@ -43,6 +43,8 @@ export function Templates() {
 
   const upsert = (t: PartyTemplate) => setTemplates(ts => {
     if (!ts) return [t]
+    // The server keeps one default; mirror that here.
+    if (t.isDefault) ts = ts.map(x => x.isDefault && x.id !== t.id ? { ...x, isDefault: false } : x)
     const i = ts.findIndex(x => x.id === t.id)
     if (i === -1) return [...ts, t]
     const next = ts.slice()
@@ -60,6 +62,7 @@ export function Templates() {
   }
 
   const voiceName = (id?: string) => voiceChannels.find(c => c.id === id)?.name
+  const textName = (id?: string) => textChannels.find(c => c.id === id)?.name
 
   return (
     <div className="space-y-4">
@@ -102,11 +105,14 @@ export function Templates() {
               </CardHeader>
               <CardContent className="flex-1 space-y-3">
                 <div className="flex flex-wrap gap-1.5">
+                  {t.isDefault && <Badge variant="primary">Default for /party host</Badge>}
                   <Badge variant="outline">{t.game}</Badge>
                   <Badge variant="secondary"><Users />Cap {t.maxSize}</Badge>
                   {t.voiceChannelId && <Badge variant="secondary"><Mic />{voiceName(t.voiceChannelId) ?? 'Voice'}</Badge>}
                   {t.banlist && <Badge variant="warning"><Ban />Banlist</Badge>}
                   {t.rulesRequired && <Badge variant="primary"><ShieldCheck />Rules check</Badge>}
+                  {t.hostMode === 'unclaimed' && <Badge variant="secondary">Starts unclaimed</Badge>}
+                  {t.channelId && <Badge variant="secondary"><Hash />{textName(t.channelId) ?? 'Channel'}</Badge>}
                 </div>
                 {t.description && <p className="line-clamp-3 text-sm whitespace-pre-line text-muted-foreground">{t.description}</p>}
               </CardContent>
@@ -143,6 +149,7 @@ export function Templates() {
                 t={modal.kind === 'edit' ? modal.t : undefined}
                 settings={settings}
                 voiceChannels={voiceChannels}
+                textChannels={textChannels}
                 onSaved={x => { upsert(x); setModal(null) }}
                 onCancel={() => setModal(null)}
               />
@@ -154,10 +161,11 @@ export function Templates() {
   )
 }
 
-function TemplateForm({ t, settings, voiceChannels, onSaved, onCancel }: {
+function TemplateForm({ t, settings, voiceChannels, textChannels, onSaved, onCancel }: {
   t?: PartyTemplate
   settings: GuildSettings | null
   voiceChannels: ChannelInfo[]
+  textChannels: ChannelInfo[]
   onSaved: (t: PartyTemplate) => void
   onCancel: () => void
 }) {
@@ -173,6 +181,9 @@ function TemplateForm({ t, settings, voiceChannels, onSaved, onCancel }: {
   const [desc, setDesc] = useState(t?.description || '')
   const [bans, setBans] = useState(t?.banlist || '')
   const [rules, setRules] = useState(t?.rulesRequired ?? false)
+  const [unclaimed, setUnclaimed] = useState(t?.hostMode === 'unclaimed')
+  const [isDefault, setIsDefault] = useState(t?.isDefault ?? false)
+  const [channel, setChannel] = useState(t?.channelId || '')
   const [busy, setBusy] = useState(false)
 
   const submit = async () => {
@@ -185,6 +196,9 @@ function TemplateForm({ t, settings, voiceChannels, onSaved, onCancel }: {
       description: desc,
       banlist: bans,
       rulesRequired: rules,
+      hostMode: unclaimed ? 'unclaimed' : 'runner',
+      isDefault,
+      channelId: channel || undefined,
     }
     try {
       const saved = t
@@ -203,7 +217,9 @@ function TemplateForm({ t, settings, voiceChannels, onSaved, onCancel }: {
     <form className="grid gap-5" onSubmit={e => { e.preventDefault(); if (!busy) submit() }}>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Template label"><Input value={label} placeholder="e.g. Friday ARAM" maxLength={100} required onChange={e => setLabel(e.target.value)} /></Field>
-        <Field label="Party title"><Input value={name} placeholder="Optional" maxLength={100} onChange={e => setName(e.target.value)} /></Field>
+        <Field label="Party title" hint="{host} becomes the host's name.">
+          <Input value={name} placeholder="Optional, e.g. {host}'s customs" maxLength={100} onChange={e => setName(e.target.value)} />
+        </Field>
         <Field label="Game"><GameSelect value={game} onChange={setGame} games={allowed} /></Field>
         <Field label="Player cap"><Input type="number" min={2} max={50} value={cap} onChange={e => setCap(Number(e.target.value))} /></Field>
         <Field label="Voice channel" className="sm:col-span-2">
@@ -220,6 +236,24 @@ function TemplateForm({ t, settings, voiceChannels, onSaved, onCancel }: {
           title="Require the rules check"
           description="Parties made from this template only admit members who have passed. Needs the check switched on for the server, under Rules & verification."
         />
+        <div className="grid gap-4 sm:col-span-2">
+          <p className="text-sm font-medium">Starting it from Discord with /party host</p>
+          <CheckboxCard
+            checked={isDefault}
+            onCheckedChange={setIsDefault}
+            title="Default template"
+            description="/party host uses this one when no template is named. Only one template can be the default."
+          />
+          <CheckboxCard
+            checked={unclaimed}
+            onCheckedChange={setUnclaimed}
+            title="Start unclaimed"
+            description="Preselects “Nobody yet”: the party goes up with no owner and one of the players claims it. The host can still pick “Me”."
+          />
+          <Field label="Post in" hint="Leave empty to post where the command is run.">
+            <ChannelSelect channels={textChannels} value={channel} onChange={setChannel} allowNone />
+          </Field>
+        </div>
       </div>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
@@ -239,9 +273,9 @@ function ApplyForm({ t, voiceChannels, textChannels, onDone }: {
 }) {
   const toast = useToast()
   const ownerPicker = useRef<UserPickerHandle>(null)
-  const [channel, setChannel] = useState('')
+  const [channel, setChannel] = useState(t.channelId || '')
   const [voice, setVoice] = useState(t.voiceChannelId || '')
-  const [unclaimed, setUnclaimed] = useState(false)
+  const [unclaimed, setUnclaimed] = useState(t.hostMode === 'unclaimed')
   const [busy, setBusy] = useState(false)
 
   const submit = async () => {

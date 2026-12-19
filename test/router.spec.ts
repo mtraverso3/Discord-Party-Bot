@@ -4,6 +4,7 @@ import worker from '../src/index'
 import * as parties from '../src/store/parties'
 import { publishRulesConfig, saveRulesGate } from '../src/store/rules'
 import { SETTINGS_DEFAULTS, saveGuildSettings } from '../src/store/settings'
+import { createTemplate } from '../src/store/templates'
 
 // Interactions that go through discord-hono's router, end to end: a signed
 // request into the Worker, discord-hono's real Context, and the follow-up it
@@ -380,5 +381,119 @@ describe('edit modal', () => {
     })
     await modalSubmit(g, OWNER, 'party_edit;RTR002;norules', { name: 'Gated', capacity: '5' })
     expect((await parties.getParty(env.DB, g, 'RTR002'))!.rulesRequired).toBe(false)
+  })
+})
+
+describe('/party host', () => {
+  const HOST = '961000000000000009'
+  const host = (id = HOST) => ({ user: { id, username: `user${id.slice(-1)}` }, permissions: '32' })  // Manage Server
+  const VOICE = '770000000000000001'
+  const POST_IN = '760000000000000042'
+  const channelsOk = () => {
+    respond = call => call.url.endsWith('/channels') && call.method === 'GET'
+      ? Response.json([{ id: VOICE, type: 2 }, { id: POST_IN, type: 0 }, { id: '760000000000000001', type: 0 }])
+      : Response.json({ id: 'posted', channel_id: 'chan' })
+  }
+  const hostCommand = (g: string, who = host(), options: Array<{ name: string; value: unknown }> = []) =>
+    send({ type: 2, guild_id: g, channel_id: '760000000000000001', member: who, data: { name: 'party', options: [{ type: 1, name: 'host', options }] } })
+  const hostSubmit = (g: string, templateId: string, fields: { name?: string; description?: string; mode?: string | null; voice?: string }, who = host()) =>
+    send({
+      type: 5, guild_id: g, channel_id: '760000000000000001', member: who,
+      data: {
+        custom_id: `party_host;${templateId}`,
+        components: [
+          text('name', fields.name ?? ''), text('description', fields.description ?? ''),
+          { type: 18, component: { type: 21, custom_id: 'host-mode', value: fields.mode ?? null } },
+          pick(8, 'voice-channel', fields.voice),
+        ],
+      },
+    })
+  const template = async (g: string, raw: Record<string, unknown>) => {
+    const made = await createTemplate(env.DB, g, { label: 'NA Customs', game: 'Other', maxSize: 10, ...raw })
+    if (!made.ok) throw new Error(made.error)
+    return made.template
+  }
+
+  it('is for hosts only', async () => {
+    const g = guild()
+    await template(g, {})
+    const { body } = await hostCommand(g, member(OTHER))
+    expect(body.data.content).toContain('Only hosts')
+  })
+
+  it('says how to add templates when there are none', async () => {
+    const { body } = await hostCommand(guild())
+    expect(body.data.content).toContain('no party templates')
+  })
+
+  it('opens the default template prefilled, with {host} filled in', async () => {
+    const g = guild()
+    await template(g, { label: 'Other one' })
+    const t = await template(g, { name: "{host}'s NA Customs", description: 'Self-organize!', hostMode: 'unclaimed', isDefault: true, voiceChannelId: VOICE })
+    const { body } = await hostCommand(g)
+    expect(body.type).toBe(9)
+    expect(body.data.custom_id).toBe(`party_host;${t.id}`)
+    expect(body.data.title).toBe('Start: NA Customs')
+    const [name, description, mode, voice] = body.data.components
+    expect(name.component).toMatchObject({ custom_id: 'name', value: "user9's NA Customs" })
+    expect(description.component).toMatchObject({ custom_id: 'description', value: 'Self-organize!' })
+    expect(mode.component.type).toBe(21)
+    expect(mode.component.options.find((o: any) => o.default).value).toBe('unclaimed')
+    expect(voice.component).toMatchObject({ type: 8, required: false, min_values: 0, default_values: [{ id: VOICE, type: 'channel' }] })
+  })
+
+  it('uses the only template when none is marked default, and asks when there are several', async () => {
+    const g = guild()
+    await template(g, {})
+    expect((await hostCommand(g)).body.type).toBe(9)
+    await template(g, { label: 'ARAM' })
+    expect((await hostCommand(g)).body.data.content).toContain('Pick a template')
+    expect((await hostCommand(g, host(), [{ name: 'template', value: 'aram' }])).body.type).toBe(9)
+    expect((await hostCommand(g, host(), [{ name: 'template', value: 'nope' }])).body.data.content).toContain('no template called')
+  })
+
+  it('posts the party unclaimed in the template channel, with its banlist', async () => {
+    const g = guild()
+    channelsOk()
+    const t = await template(g, { hostMode: 'unclaimed', channelId: POST_IN, banlist: 'Yuumi\nTeemo', maxSize: 8 })
+    const { body } = await hostSubmit(g, t.id, { name: "user9's NA Customs", mode: 'unclaimed', voice: VOICE })
+    expect(body).toEqual({ type: 5, data: { flags: 64 } })
+    const [party] = await parties.listParties(env.DB, g)
+    expect(party).toMatchObject({ name: "user9's NA Customs", ownerId: '', maxSize: 8, voiceChannelId: VOICE, members: [] })
+    expect(party!.banlist).toBeDefined()
+    expect(calls.some(c => c.method === 'POST' && c.url.includes(`/channels/${POST_IN}/messages`))).toBe(true)
+    expect(lastReply()).toContain('unclaimed')
+    // Nothing but the party message and the private reply: no DMs.
+    expect(calls.some(c => c.url.includes('/users/@me/channels'))).toBe(false)
+  })
+
+  it('makes the host the owner when they pick Me, posting where the command ran', async () => {
+    const g = guild()
+    channelsOk()
+    const t = await template(g, { name: '{host} hosts', hostMode: 'unclaimed' })
+    await hostSubmit(g, t.id, { mode: 'runner' })
+    const [party] = await parties.listParties(env.DB, g)
+    expect(party).toMatchObject({ name: 'user9 hosts', ownerId: HOST })
+    expect(party!.voiceChannelId).toBeUndefined()
+    expect(calls.some(c => c.method === 'POST' && c.url.includes('/channels/760000000000000001/messages'))).toBe(true)
+    // Already in a party now, so a second one as owner is refused.
+    await hostSubmit(g, t.id, { mode: 'runner' })
+    expect(lastReply()).toContain('already in party')
+  })
+
+  it('refuses a template deleted while the modal was open', async () => {
+    await hostSubmit(guild(), 'GONE01', { mode: 'unclaimed' })
+    expect(lastReply()).toContain('deleted')
+  })
+
+  it('autocompletes templates by label, marking the default', async () => {
+    const g = guild()
+    const t = await template(g, { isDefault: true })
+    await template(g, { label: 'ARAM' })
+    const { body } = await send({
+      type: 4, guild_id: g, member: host(),
+      data: { name: 'party', options: [{ type: 1, name: 'host', options: [{ type: 3, name: 'template', value: 'na', focused: true }] }] },
+    })
+    expect(body.data.choices).toEqual([{ name: 'NA Customs (default)', value: t.id }])
   })
 })
