@@ -1,4 +1,4 @@
-import type { ClaimPolicy, GuildSettings } from '../types'
+import type { ClaimPolicy, GuildSettings, HostPolicy } from '../types'
 import { guildGames, sanitizeCustomGames } from '../lib/games'
 
 export { enabledGames, gameAllowed, guildGames, isKnownGame } from '../lib/games'
@@ -11,12 +11,19 @@ export const SETTINGS_DEFAULTS: GuildSettings = {
   clientInviters: [],  // party owners can always invite; these users can too
   partyBumpers: [],    // party owners can always bump; these users can too
   claimPolicy: 'anyone',
+  hostPolicy: 'hosts',
 }
 
 export const CLAIM_POLICIES: readonly ClaimPolicy[] = ['anyone', 'members', 'hosts']
 
 function claimPolicy(v: unknown): ClaimPolicy {
   return CLAIM_POLICIES.includes(v as ClaimPolicy) ? v as ClaimPolicy : SETTINGS_DEFAULTS.claimPolicy
+}
+
+export const HOST_POLICIES: readonly HostPolicy[] = ['hosts', 'anyone']
+
+function hostPolicy(v: unknown): HostPolicy {
+  return HOST_POLICIES.includes(v as HostPolicy) ? v as HostPolicy : SETTINGS_DEFAULTS.hostPolicy
 }
 
 const DISCORD_ID_RE = /^\d{5,25}$/
@@ -50,6 +57,7 @@ export function sanitizeSettings(raw: any): GuildSettings {
     clientInviters: idList(raw?.clientInviters, MAX_CLIENT_INVITERS),
     partyBumpers: idList(raw?.partyBumpers, MAX_PARTY_BUMPERS),
     claimPolicy: claimPolicy(raw?.claimPolicy),
+    hostPolicy: hostPolicy(raw?.hostPolicy),
   }
 }
 
@@ -88,7 +96,7 @@ function parseList(json: string): string[] {
 
 export async function getGuildSettings(db: D1Database, guildId: string): Promise<GuildSettings> {
   const row = await db.prepare('SELECT * FROM guild_settings WHERE guild_id = ?1').bind(guildId)
-    .first<{ max_parties: number; default_cap: number; custom_games: string; disabled_games: string; client_inviters: string; party_bumpers: string; claim_policy: string }>()
+    .first<{ max_parties: number; default_cap: number; custom_games: string; disabled_games: string; client_inviters: string; party_bumpers: string; claim_policy: string; host_policy: string }>()
   if (!row) return { ...SETTINGS_DEFAULTS }
   return sanitizeSettings({
     maxParties: row.max_parties,
@@ -98,16 +106,17 @@ export async function getGuildSettings(db: D1Database, guildId: string): Promise
     clientInviters: parseList(row.client_inviters),
     partyBumpers: parseList(row.party_bumpers),
     claimPolicy: row.claim_policy,
+    hostPolicy: row.host_policy,
   })
 }
 
 export async function saveGuildSettings(db: D1Database, guildId: string, settings: GuildSettings): Promise<void> {
   await db.prepare(`
-    INSERT INTO guild_settings (guild_id, max_parties, default_cap, custom_games, disabled_games, client_inviters, party_bumpers, claim_policy)
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+    INSERT INTO guild_settings (guild_id, max_parties, default_cap, custom_games, disabled_games, client_inviters, party_bumpers, claim_policy, host_policy)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
     ON CONFLICT (guild_id) DO UPDATE SET
       max_parties = ?2, default_cap = ?3, custom_games = ?4, disabled_games = ?5, client_inviters = ?6, party_bumpers = ?7,
-      claim_policy = ?8
+      claim_policy = ?8, host_policy = ?9
   `).bind(
     guildId, settings.maxParties, settings.defaultCap,
     JSON.stringify(settings.customGames),
@@ -115,5 +124,6 @@ export async function saveGuildSettings(db: D1Database, guildId: string, setting
     JSON.stringify(settings.clientInviters),
     JSON.stringify(settings.partyBumpers),
     settings.claimPolicy,
+    settings.hostPolicy,
   ).run()
 }

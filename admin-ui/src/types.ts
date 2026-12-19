@@ -74,9 +74,11 @@ export interface GuildSettings {
   clientInviters: string[]
   partyBumpers: string[]
   claimPolicy: ClaimPolicy
+  hostPolicy: HostPolicy
 }
 
 export type ClaimPolicy = 'anyone' | 'members' | 'hosts'
+export type HostPolicy = 'hosts' | 'anyone'
 
 export interface GuildInfo {
   id: string

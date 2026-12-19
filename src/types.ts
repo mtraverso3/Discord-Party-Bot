@@ -284,6 +284,7 @@ export interface GuildSettings {
   clientInviters: string[]  // Discord user IDs allowed to lobby-invite from the desktop client (besides the party owner)
   partyBumpers: string[]    // Discord user IDs allowed to bump any party they're in, even when not the owner
   claimPolicy: ClaimPolicy  // who may claim an unclaimed party
+  hostPolicy: HostPolicy    // who may run /party host
 }
 
 /**
@@ -291,3 +292,4 @@ export interface GuildSettings {
  * and members with Manage Server (or Administrator).
  */
 export type ClaimPolicy = 'anyone' | 'members' | 'hosts'
+export type HostPolicy = 'hosts' | 'anyone'

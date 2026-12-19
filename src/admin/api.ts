@@ -5,7 +5,7 @@ import * as parties from '../store/parties'
 import { IGN_MAX, getIgnMap, getUserIgn, getUserProfile, saveUserIgn } from '../store/profiles'
 import { MAX_ENABLED_GAMES } from '../lib/games'
 import {
-  CLAIM_POLICIES, enabledGames, getGuildSettings, isKnownGame, sanitizeSettings, saveGuildSettings,
+  CLAIM_POLICIES, HOST_POLICIES, enabledGames, getGuildSettings, isKnownGame, sanitizeSettings, saveGuildSettings,
 } from '../store/settings'
 import { createTemplate, deleteTemplate, getTemplate, getTemplates, updateTemplate } from '../store/templates'
 import { appendAudit, getAudit } from '../store/audit'
@@ -266,6 +266,9 @@ async function patchSettings(env: AppBindings, guildId: string, body: any): Prom
   }
   if (body.claimPolicy != null && !CLAIM_POLICIES.includes(body.claimPolicy)) {
     return json({ error: `claimPolicy must be one of ${CLAIM_POLICIES.join(', ')}` }, 400)
+  }
+  if (body.hostPolicy != null && !HOST_POLICIES.includes(body.hostPolicy)) {
+    return json({ error: `hostPolicy must be one of ${HOST_POLICIES.join(', ')}` }, 400)
   }
 
   const settings = sanitizeSettings({ ...current, ...body })

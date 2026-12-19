@@ -12,7 +12,7 @@ command unless the command posts something on purpose.
 | `/party create` | Create a party (opens a modal) |
 | `/party create rules:True` | Create a party that requires the [rules check](rules-check.md) to join |
 | `/party create unclaimed:True` | Post a party with no owner for someone to claim later (hosts only, see below) |
-| `/party host [template]` | Start a party from one of the server's templates (hosts only, see below) |
+| `/party host [template]` | Post the server's default template as a party (hosts only by default, see below) |
 | `/party claim [party]` | Take over an unclaimed party and run it |
 | `/party join <name or ID>` | Join a party, or its queue if it is full or closed |
 | `/party leave` | Leave your current party or queue |
@@ -55,8 +55,11 @@ name, e.g. `{host}'s customs`. If the template is set to start unclaimed, the
 party goes up with no owner for the players to [claim](#unclaimed-parties);
 otherwise you own it and are in it. It's posted in the template's channel, or
 where you ran the command if the template doesn't set one. Your confirmation is
-private, like every other `/party` reply. Hosts are dashboard admins and
-members with **Manage Server**.
+private, like every other `/party` reply.
+
+By default only hosts can run it: server admins (members with **Manage Server**
+or **Administrator**) and PartyBot admins (the dashboard admins for the
+server). **Settings → /party host** in the dashboard can open it to everyone.
 
 ## Owner commands
 

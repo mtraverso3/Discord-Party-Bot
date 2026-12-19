@@ -61,12 +61,18 @@ describe('settings', () => {
   })
 
   it('round-trips through the database', async () => {
-    const s = { maxParties: 5, defaultCap: 4, customGames: ['Deadlock'], disabledGames: ['Other'], clientInviters: ['123456789012345678'], partyBumpers: ['234567890123456789'], claimPolicy: 'hosts' as const }
+    const s = { maxParties: 5, defaultCap: 4, customGames: ['Deadlock'], disabledGames: ['Other'], clientInviters: ['123456789012345678'], partyBumpers: ['234567890123456789'], claimPolicy: 'hosts' as const, hostPolicy: 'anyone' as const }
     await saveGuildSettings(env.DB, 'g1', s)
     expect(await getGuildSettings(env.DB, 'g1')).toEqual(s)
     // and an update overwrites, not duplicates
     await saveGuildSettings(env.DB, 'g1', { ...s, maxParties: 7 })
     expect((await getGuildSettings(env.DB, 'g1')).maxParties).toBe(7)
+  })
+
+  it('keeps /party host to hosts unless set to anyone', () => {
+    expect(sanitizeSettings({}).hostPolicy).toBe('hosts')
+    expect(sanitizeSettings({ hostPolicy: 'anyone' }).hostPolicy).toBe('anyone')
+    expect(sanitizeSettings({ hostPolicy: 'everyone!' }).hostPolicy).toBe('hosts')
   })
 
   it('sanitizes client inviters to unique valid Discord IDs', () => {
