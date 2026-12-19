@@ -289,7 +289,7 @@ async function handleAdminApiInner(req: Request, env: AppBindings, url: URL, ema
  * The last four now live in the permission tables (src/lib/permissions.ts);
  * the Settings page still edits them as plain fields.
  */
-async function settingsView(env: AppBindings, guildId: string) {
+export async function settingsView(env: AppBindings, guildId: string) {
   const [settings, perms] = await Promise.all([getGuildSettings(env.DB, guildId), getGuildPermissions(env.DB, guildId)])
   return { ...settings, ...legacyAccessSettings(perms) }
 }

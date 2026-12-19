@@ -2,7 +2,6 @@ import type { AppBindings, GuildSettings, PartyData, PartyTemplate, RulesGate } 
 import type { AuditChange, AuditRef } from '../store/audit'
 import * as parties from '../store/parties'
 import * as history from '../store/history'
-import { getGuildSettings } from '../store/settings'
 import { getTemplate } from '../store/templates'
 import { listAdmins, type AdminUser } from '../store/adminAuth'
 import { getUserProfile } from '../store/profiles'
@@ -10,6 +9,7 @@ import { getRulesGate } from '../store/rules'
 import { getMemberDisplayName } from '../lib/discord'
 import { describeRulesMember, partyRef, quoted, userRef, type AuditDescription } from '../lib/audit'
 import { log } from '../lib/telemetry'
+import { settingsView } from './api'
 
 // Turns a successful dashboard mutation into a readable audit entry. The
 // handlers in api.ts stay as they are: we look at the state just before the
@@ -52,7 +52,9 @@ export async function snapshotForAudit(
         party, historyId: await history.activeSessionId(env.DB, guildId, party.id),
       })))
     }
-    if (path === '/settings') snap.settings = await getGuildSettings(env.DB, guildId)
+    // Compare like with like: the response is the Settings page's view, which
+    // folds the access permissions back in as plain fields.
+    if (path === '/settings') snap.settings = await settingsView(env, guildId) as GuildSettings
     const tm = path.match(TEMPLATE_PATH)
     if (tm) snap.template = await getTemplate(env.DB, guildId, tm[1]!) ?? undefined
     if (/^\/admins\/[^/]+$/.test(path)) snap.admins = await listAdmins(env.DB, guildId)
