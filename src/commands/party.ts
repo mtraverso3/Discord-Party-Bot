@@ -730,7 +730,8 @@ async function promote(c: CommandContext<AppEnv>, guildId: string, requesterId: 
 async function bump(c: CommandContext<AppEnv>, guildId: string, channelId: string, userId: string) {
   const partyId = await parties.getUserPartyId(c.env.DB, guildId, userId)
   if (!partyId) return c.followup({ content: "You're not in a party.", flags: 64 })
-  return c.followup({ content: await bumpFromInteraction(c.env, c.interaction, partyId, channelId), flags: 64 })
+  const { message } = await bumpFromInteraction(c.env, c.interaction, partyId, channelId)
+  return c.followup({ content: message, flags: 64 })
 }
 
 // ── /party rules-* ────────────────────────────────────────────────────────────

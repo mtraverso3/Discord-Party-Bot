@@ -69,6 +69,17 @@ export async function postMessage(
   return res.json<{ id: string; channel_id: string }>()
 }
 
+/** Send a new message in reply to an interaction that was already acknowledged. */
+export async function postInteractionReply(
+  token: string, applicationId: string, interactionToken: string, body: unknown,
+): Promise<void> {
+  const res = await discordFetch(token, `/webhooks/${seg(applicationId)}/${encodeURIComponent(interactionToken)}`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(`postInteractionReply failed: ${res.status} ${await res.text()}`)
+}
+
 export async function openDmChannel(token: string, userId: string): Promise<{ id: string }> {
   const res = await discordFetch(token, '/users/@me/channels', {
     method: 'POST',
