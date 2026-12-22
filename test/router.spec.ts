@@ -141,6 +141,49 @@ describe('party buttons read the party ID after the ";"', () => {
     expect(followups().at(-1)!.body.content).toContain('You left')
   })
 
+  describe('Bump', () => {
+    const GRANTED = '961000000000000003'
+    const posts = () => calls.filter(c => c.method === 'POST' && c.url.endsWith('/channels/760000000000000001/messages'))
+    // The message button() presses, as the party's current embed.
+    const withEmbed = async (g: string) => {
+      await makeParty(g)
+      await parties.setEmbedMessage(env.DB, g, 'RTR001', 'm1', '760000000000000001')
+    }
+
+    it('reposts the party for its host, once per press of the same message', async () => {
+      const g = guild()
+      await withEmbed(g)
+      const { body } = await button(g, OWNER, 'party_bump;RTR001')
+      expect(body).toEqual({ type: 5, data: { flags: 64 } })
+      expect(lastReply()).toBe('Party bumped.')
+      expect(posts()).toHaveLength(1)
+      expect(posts()[0]!.body.components[0].components.map((b: any) => b.custom_id)).toContain('party_bump;RTR001')
+      expect((await parties.getParty(env.DB, g, 'RTR001'))!.embedMessageId).toBe('posted')
+
+      await button(g, OWNER, 'party_bump;RTR001')
+      expect(lastReply()).toContain('already bumped')
+      expect(posts()).toHaveLength(1)
+    })
+
+    it('needs the Bump parties permission from other members', async () => {
+      const g = guild()
+      await withEmbed(g)
+      await setGuildPermission(env.DB, g, 'party.bump', { audience: 'granted', grants: [{ type: 'user', id: GRANTED }] }, null)
+      await button(g, GRANTED, 'party_bump;RTR001')
+      expect(lastReply()).toContain('not in this party')
+
+      await button(g, OTHER, 'party_join;RTR001')
+      await button(g, GRANTED, 'party_join;RTR001')
+      await button(g, OTHER, 'party_bump;RTR001')
+      expect(lastReply()).toContain('**Bump parties**')
+      expect(posts()).toHaveLength(0)
+
+      await button(g, GRANTED, 'party_bump;RTR001')
+      expect(lastReply()).toBe('Party bumped.')
+      expect(posts()).toHaveLength(1)
+    })
+  })
+
   it('a button for a party that is gone says so', async () => {
     const { body } = await button(guild(), OTHER, 'party_leave;GONE01')
     expect(body.type).toBe(5)

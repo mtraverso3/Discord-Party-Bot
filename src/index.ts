@@ -4,7 +4,7 @@ import {
   handleBanlistModal, handleCreateModal, handleEditModal, handleParty, handlePartyAutocomplete,
 } from './commands/party'
 import {
-  handleAwayButton, handleClaimButton, handleHandoffSelect, handleHelpPage, handleJoinButton, handleLeaveButton,
+  handleAwayButton, handleBumpButton, handleClaimButton, handleHandoffSelect, handleHelpPage, handleJoinButton, handleLeaveButton,
   handleQueueButton,
 } from './components/buttons'
 import { PAGE_BUTTON, START_BUTTON, STEP_BUTTON, handleRulesPage, handleRulesStart, handleRulesStep } from './commands/rules'
@@ -38,6 +38,7 @@ const inner = new DiscordHono<AppEnv>({
   .component('party_leave', handleLeaveButton)
   .component('party_away', handleAwayButton)
   .component('party_claim', handleClaimButton)
+  .component('party_bump', handleBumpButton)
   .component(HANDOFF_SELECT, handleHandoffSelect)
   .component('help_page', handleHelpPage)
   // The rules check runs in this bot now, not a separate Python one.

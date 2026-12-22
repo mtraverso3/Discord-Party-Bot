@@ -6,6 +6,7 @@ import { checkFollowups } from '../lib/followup'
 import * as parties from '../store/parties'
 import { getUserIgn } from '../store/profiles'
 import { HELP_PAGES, buildHelpComponents, buildHelpEmbed } from '../lib/embeds'
+import { bumpFromInteraction } from '../lib/bump'
 import { claimFromInteraction, handOffFromInteraction } from '../lib/claim'
 import { log } from '../lib/telemetry'
 
@@ -138,6 +139,26 @@ export async function handleClaimButton(c: ComponentContext<AppEnv>) {
     } catch (e) {
       log.error('party button error', { partyId, error: e })
       return c.followup({ content: rulesErrorMessage(e) ?? 'Something went wrong. Please try again.', flags: 64 })
+    }
+  })
+}
+
+// ── Bump button (party_bump;<partyId>) ────────────────────────────────────────
+// Same rules as /party bump: you have to be in the party, and be its host or
+// have the Bump parties permission. The party stays in the channel it's in.
+
+export async function handleBumpButton(c: ComponentContext<AppEnv>) {
+  return c.flags('EPHEMERAL').resDefer(async (c) => {
+    checkFollowups(c, 'bump button')
+    const partyId = c.ref.custom_value ?? ''
+    try {
+      const content = await bumpFromInteraction(
+        c.env, c.interaction, partyId, c.interaction.channel_id!, c.interaction.message!.id,
+      )
+      return c.followup({ content, flags: 64 })
+    } catch (e) {
+      log.error('party button error', { partyId, error: e })
+      return c.followup({ content: 'Something went wrong. Please try again.', flags: 64 })
     }
   })
 }
