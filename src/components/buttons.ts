@@ -2,6 +2,7 @@ import { RULES_EXEMPT_WARNING, exemptFromRules, rulesAccess, rulesErrorMessage }
 import type { ComponentContext } from 'discord-hono'
 import type { AppEnv } from '../types'
 import { extractMemberInfo, trySyncEmbed } from '../lib/party'
+import { postInteractionReply } from '../lib/discord'
 import { checkFollowups } from '../lib/followup'
 import * as parties from '../store/parties'
 import { getUserIgn } from '../store/profiles'
@@ -145,20 +146,24 @@ export async function handleClaimButton(c: ComponentContext<AppEnv>) {
 
 // ── Bump button (party_bump;<partyId>) ────────────────────────────────────────
 // For the host and anyone with the Bump parties permission, who don't have to
-// be in the party. Members can bump an unclaimed one.
+// be in the party. Members can bump an unclaimed one. A bump shows no reply:
+// the press is acknowledged silently, and only a refusal or an error answers.
 
 export async function handleBumpButton(c: ComponentContext<AppEnv>) {
-  return c.flags('EPHEMERAL').resDefer(async (c) => {
-    checkFollowups(c, 'bump button')
+  return c.update().resDefer(async (c) => {
     const partyId = c.ref.custom_value ?? ''
+    // Not c.followup: after a silent acknowledgement that edits the party message.
+    const reply = (content: string) =>
+      postInteractionReply(c.env.DISCORD_BOT_TOKEN, c.env.DISCORD_APPLICATION_ID, c.interaction.token, { content, flags: 64 })
+        .catch(e => log.error('bump button reply failed', { partyId, error: e }))
     try {
-      const content = await bumpFromInteraction(
+      const result = await bumpFromInteraction(
         c.env, c.interaction, partyId, c.interaction.channel_id!, c.interaction.message!.id,
       )
-      return c.followup({ content, flags: 64 })
+      if (!result.ok) await reply(result.message)
     } catch (e) {
       log.error('party button error', { partyId, error: e })
-      return c.followup({ content: 'Something went wrong. Please try again.', flags: 64 })
+      await reply('Something went wrong. Please try again.')
     }
   })
 }

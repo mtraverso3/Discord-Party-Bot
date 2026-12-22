@@ -145,36 +145,36 @@ describe('party buttons read the party ID after the ";"', () => {
   describe('Bump', () => {
     const GRANTED = '961000000000000003'
     const posts = () => calls.filter(c => c.method === 'POST' && c.url.endsWith('/channels/760000000000000001/messages'))
+    const replies = () => calls.filter(c => c.method === 'POST' && c.url.endsWith('/webhooks/test-app/tok')).map(c => c.body)
     // The message button() presses, as the party's current embed.
     const withEmbed = async (g: string) => {
       await makeParty(g)
       await parties.setEmbedMessage(env.DB, g, 'RTR001', 'm1', '760000000000000001')
     }
 
-    it('reposts the party for its host, once per press of the same message', async () => {
+    it('reposts the party for its host, silently, once per press of the same message', async () => {
       const g = guild()
       await withEmbed(g)
       const { body } = await button(g, OWNER, 'party_bump;RTR001')
-      expect(body).toEqual({ type: 5, data: { flags: 64 } })
-      expect(lastReply()).toBe('Party bumped.')
+      expect(body).toEqual({ type: 6 })
       expect(posts()).toHaveLength(1)
       expect(posts()[0]!.body.components[0].components.map((b: any) => b.custom_id)).toContain('party_bump;RTR001')
       expect((await parties.getParty(env.DB, g, 'RTR001'))!.embedMessageId).toBe('posted')
 
       await button(g, OWNER, 'party_bump;RTR001')
-      expect(lastReply()).toContain('already bumped')
       expect(posts()).toHaveLength(1)
+      expect(replies()).toEqual([])
+      expect(followups()).toEqual([])
     })
 
     it('lets a dashboard admin or Discord Administrator bump a party they are not in', async () => {
       const g = guild()
       await withEmbed(g)
       await button(g, OTHER, 'party_bump;RTR001')
-      expect(lastReply()).toContain('**Bump parties**')
+      expect(replies()).toEqual([{ content: expect.stringContaining('**Bump parties**'), flags: 64 }])
 
       await addAdmin(env.DB, { guildId: g, userId: OTHER, displayName: 'Admin', addedBy: null })
       await button(g, OTHER, 'party_bump;RTR001')
-      expect(lastReply()).toBe('Party bumped.')
 
       const g2 = guild()
       await withEmbed(g2)
@@ -182,7 +182,6 @@ describe('party buttons read the party ID after the ";"', () => {
         type: 3, guild_id: g2, channel_id: '760000000000000001', message: { id: 'm1' },
         member: { ...member(OTHER), permissions: '8' }, data: { component_type: 2, custom_id: 'party_bump;RTR001' },
       })
-      expect(lastReply()).toBe('Party bumped.')
       expect(posts()).toHaveLength(2)
     })
 
@@ -197,7 +196,6 @@ describe('party buttons read the party ID after the ";"', () => {
       expect(posts()).toHaveLength(0)
       await button(g, OTHER, 'party_join;RTR001')
       await button(g, OTHER, 'party_bump;RTR001')
-      expect(lastReply()).toBe('Party bumped.')
       expect(posts()).toHaveLength(1)
     })
 
@@ -207,12 +205,11 @@ describe('party buttons read the party ID after the ";"', () => {
       await setGuildPermission(env.DB, g, 'party.bump', { audience: 'granted', grants: [{ type: 'user', id: GRANTED }] }, null)
       await button(g, OTHER, 'party_join;RTR001')
       await button(g, OTHER, 'party_bump;RTR001')
-      expect(lastReply()).toContain('**Bump parties**')
+      expect(replies()).toEqual([{ content: expect.stringContaining('**Bump parties**'), flags: 64 }])
       expect(posts()).toHaveLength(0)
 
       // Granted, and not in the party.
       await button(g, GRANTED, 'party_bump;RTR001')
-      expect(lastReply()).toBe('Party bumped.')
       expect(posts()).toHaveLength(1)
     })
   })
