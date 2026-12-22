@@ -24,7 +24,7 @@ beforeAll(async () => {
 
 type Call = { url: string; method: string; auth: string | null; body: any }
 let calls: Call[]
-let respond: (call: Call) => Response
+let respond: (call: Call) => Response | Promise<Response>
 const original = globalThis.fetch
 beforeEach(() => {
   calls = []
@@ -140,6 +140,27 @@ describe('party buttons read the party ID after the ";"', () => {
     await button(g, OTHER, 'party_leave;RTR001')
     expect((await parties.getParty(env.DB, g, 'RTR001'))!.members.map(m => m.userId)).toEqual([OWNER])
     expect(followups().at(-1)!.body.content).toContain('You left')
+  })
+
+  it('Join and Leave reply without waiting for the party message, but still finish updating it', async () => {
+    const g = guild()
+    await makeParty(g)
+    await parties.setEmbedMessage(env.DB, g, 'RTR001', 'm1', '760000000000000001')
+    let order: string[] = []
+    respond = async call => {
+      if (call.url.endsWith('/channels/760000000000000001/messages/m1')) {
+        await new Promise(resolve => setTimeout(resolve, 100))
+        order.push('message updated')
+      } else if (call.url.includes('/messages/@original')) {
+        order.push('replied')
+      }
+      return Response.json({ id: 'posted' })
+    }
+    for (const id of ['party_join;RTR001', 'party_leave;RTR001']) {
+      order = []
+      await button(g, OTHER, id)
+      expect(order).toEqual(['replied', 'message updated'])
+    }
   })
 
   describe('Bump', () => {

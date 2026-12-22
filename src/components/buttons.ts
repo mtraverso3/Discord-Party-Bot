@@ -1,6 +1,6 @@
 import { RULES_EXEMPT_WARNING, exemptFromRules, rulesAccess, rulesErrorMessage } from '../lib/rules'
 import type { ComponentContext } from 'discord-hono'
-import type { AppEnv } from '../types'
+import type { AppEnv, PartyData } from '../types'
 import { extractMemberInfo, trySyncEmbed } from '../lib/party'
 import { checkFollowups } from '../lib/followup'
 import * as parties from '../store/parties'
@@ -19,6 +19,22 @@ export async function handleHelpPage(c: ComponentContext<AppEnv>) {
     embeds: [buildHelpEmbed(page)],
     components: buildHelpComponents(page),
   })
+}
+
+/**
+ * Answer the click while the party message updates, so the person isn't kept
+ * waiting on Discord twice. The update starts first and is always waited for,
+ * even if the reply fails, or the Worker could stop before it finishes.
+ */
+async function replyWhileSyncing(
+  c: ComponentContext<AppEnv>, party: PartyData | undefined, content: () => string | Promise<string>,
+) {
+  const synced = trySyncEmbed(c.env, party)
+  try {
+    return await c.followup({ content: await content(), flags: 64 })
+  } finally {
+    await synced
+  }
 }
 
 // ── Join / Join Queue buttons (party_join;<id>, party_queue;<id>) ─────────────
@@ -47,24 +63,18 @@ async function joinViaButton(c: ComponentContext<AppEnv>, fromQueueButton: boole
     if (result.status === 'already_member') return c.followup({ content: "You're already in this party.", flags: 64 })
     if (result.status === 'already_queued') return c.followup({ content: "You're already in the queue for this party.", flags: 64 })
 
-    await trySyncEmbed(c.env, result.data)
-
     const data = result.data!
-    const warning = await exemptFromRules(c.env, guildId, userId, data.rulesRequired) ? RULES_EXEMPT_WARNING : ''
-    if (result.status === 'joined') {
-      return c.followup({
-        content: (fromQueueButton
+    return await replyWhileSyncing(c, data, async () => {
+      const warning = await exemptFromRules(c.env, guildId, userId, data.rulesRequired) ? RULES_EXEMPT_WARNING : ''
+      if (result.status === 'joined') {
+        return (fromQueueButton
           ? `You joined **${data.name}**.`
-          : `You joined **${data.name}**!`) + warning,
-        flags: 64,
-      })
-    }
-    const pos = data.queue.findIndex(q => q.userId === userId) + 1
-    return c.followup({
-      content: (fromQueueButton
+          : `You joined **${data.name}**!`) + warning
+      }
+      const pos = data.queue.findIndex(q => q.userId === userId) + 1
+      return (fromQueueButton
         ? `You're in the queue for **${data.name}** at position ${pos}.`
-        : `**${data.name}** is ${data.isClosed ? 'closed' : 'full'}. You're in the queue at position ${pos}.`) + warning,
-      flags: 64,
+        : `**${data.name}** is ${data.isClosed ? 'closed' : 'full'}. You're in the queue at position ${pos}.`) + warning
     })
   } catch (e) {
     log.error('party button error', { partyId, error: e })
@@ -112,12 +122,9 @@ export async function handleLeaveButton(c: ComponentContext<AppEnv>) {
         return c.followup({ content: "You're not in this party.", flags: 64 })
       }
 
-      await trySyncEmbed(c.env, result.data)
-
-      const msg = result.status === 'left'
+      return await replyWhileSyncing(c, result.data, () => result.status === 'left'
         ? `You left **${result.data!.name}**.`
-        : `You left the queue for **${result.data!.name}**.`
-      return c.followup({ content: msg, flags: 64 })
+        : `You left the queue for **${result.data!.name}**.`)
     } catch (e) {
       log.error('party button error', { partyId, error: e })
       return c.followup({ content: rulesErrorMessage(e) ?? 'Something went wrong. Please try again.', flags: 64 })
