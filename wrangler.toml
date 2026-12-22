@@ -15,6 +15,13 @@ directory = "admin-ui/dist"
 binding = "ASSETS"
 run_worker_first = true
 
+# Run next to the D1 primary (San Jose). A button press makes around ten
+# database round trips, so distance to the database costs more than distance to
+# Discord or the browser. An explicit region because Smart Placement needs more
+# traffic than this gets. Cron runs are not affected.
+[placement]
+region = "aws:us-west-1"
+
 # All bot state lives in D1 (schema in migrations/). Apply with:
 #   wrangler d1 migrations apply partybot --remote
 [[d1_databases]]
