@@ -96,7 +96,7 @@ export const PERMISSIONS: Record<PermissionKey, PermissionDef> = {
   },
   'party.bump': {
     label: 'Bump parties',
-    description: "Bump a party they're in but don't host.",
+    description: "Use the Bump button or /party bump on a party they're in but don't host.",
     group: 'Parties',
     audiences: ['granted', 'everyone'],
     defaults: { audience: 'granted', grants: [] },

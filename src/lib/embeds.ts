@@ -175,6 +175,7 @@ export function buildPartyComponents(party: PartyData) {
   const buttons: object[] = [joinButton, leaveButton]
   // Only while nobody owns it; the embed loses the button once it's claimed.
   if (unclaimed(party)) buttons.push({ type: 2, style: 1, label: 'Claim', custom_id: `party_claim;${party.id}` })
+  buttons.push({ type: 2, style: 2, label: 'Bump', custom_id: `party_bump;${party.id}` })
 
   return [{ type: 1, components: buttons }]
 }
@@ -229,7 +230,7 @@ export function buildHelpEmbed(page: number) {
         },
         {
           name: 'Adjust',
-          value: "`/party edit`: name, description, player cap, game and voice channel\n`/party banlist`: bans assigned to members in join order\n`/party bump`: repost the party at the bottom of the channel",
+          value: "`/party edit`: name, description, player cap, game and voice channel\n`/party banlist`: bans assigned to members in join order\n`/party bump` or **Bump**: repost the party at the bottom of the channel",
         },
         {
           name: 'End',

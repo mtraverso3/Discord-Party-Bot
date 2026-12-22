@@ -5,7 +5,7 @@ import { makeLabel, makeModal, makeTextInput, type AutocompleteContext, type Com
 import type { AppBindings, AppEnv, PartyData } from '../types'
 import {
   createPartyAndEmbed, extractMemberInfo, extractResolvedUser,
-  repostPartyEmbed, tryMarkDisbanded, trySyncEmbed,
+  tryMarkDisbanded, trySyncEmbed,
 } from '../lib/party'
 import * as parties from '../store/parties'
 import { IGN_MAX, getIgnMap, getUserIgn, saveUserIgn } from '../store/profiles'
@@ -18,6 +18,7 @@ import { normalizeBaseUrl } from '../auth/session'
 import { checkFollowups } from '../lib/followup'
 import { buildHelpComponents, buildHelpEmbed, buildPartyEmbed } from '../lib/embeds'
 import { buildCreateModalJSON, buildEditModalJSON, parseCreateModalValue, parseEditModalValue, readModalFields, type ModalFields } from '../lib/modal'
+import { bumpFromInteraction } from '../lib/bump'
 import { claimFromInteraction } from '../lib/claim'
 import { hostParty, hostTemplateChoices } from './host'
 import { log } from '../lib/telemetry'
@@ -729,24 +730,7 @@ async function promote(c: CommandContext<AppEnv>, guildId: string, requesterId: 
 async function bump(c: CommandContext<AppEnv>, guildId: string, channelId: string, userId: string) {
   const partyId = await parties.getUserPartyId(c.env.DB, guildId, userId)
   if (!partyId) return c.followup({ content: "You're not in a party.", flags: 64 })
-
-  const party = await parties.getParty(c.env.DB, guildId, partyId)
-  if (!party) return c.followup({ content: 'Party not found.', flags: 64 })
-  // The owner can always bump; an unclaimed party has nobody to, so any
-  // member may (we only get here for a party the user is in).
-  const mayBump = party.ownerId === userId || parties.isUnclaimed(party)
-    || await can(c.env, guildId, actorFromInteraction(c.interaction), 'party.bump')
-  if (!mayBump) {
-    return c.followup({ content: "Only the party's host, or someone with the **Bump parties** permission, can bump the party.", flags: 64 })
-  }
-
-  // A bump that lost the race to a simultaneous one posted nothing — the
-  // party has already been moved to the bottom of the channel.
-  if (await repostPartyEmbed(c.env, party, channelId) === 'superseded') {
-    return c.followup({ content: 'Someone else bumped this party at the same time. Their post is the current one.', flags: 64 })
-  }
-
-  return c.followup({ content: 'Party bumped.', flags: 64 })
+  return c.followup({ content: await bumpFromInteraction(c.env, c.interaction, partyId, channelId), flags: 64 })
 }
 
 // ── /party rules-* ────────────────────────────────────────────────────────────

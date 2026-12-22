@@ -13,7 +13,7 @@ round it out.
 ## Features
 
 - Parties with a cap, game label, description and linked voice channel
-- A live embed with the member list, IGNs and queue, plus Join/Leave buttons
+- A live embed with the member list, IGNs and queue, plus Join/Leave/Bump buttons
 - A queue that fills when a party is full or closed. Approve players one by
   one, or re-open to auto-promote
 - Per-user IGN profiles, saved once and auto-filled on join and create

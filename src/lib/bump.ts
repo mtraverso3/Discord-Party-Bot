@@ -1,0 +1,39 @@
+import type { AppBindings } from '../types'
+import * as parties from '../store/parties'
+import { extractMemberInfo, repostPartyEmbed } from './party'
+import { actorFromInteraction, can } from './permissions'
+
+// Bumping a party from Discord, shared by /party bump and the Bump button.
+
+/**
+ * Repost the party's embed in `channelId` if the member behind `interaction`
+ * may bump it. Returns the private reply.
+ *
+ * `fromMessageId` is the message a button was pressed on. If the party's embed
+ * has moved on from it, someone bumped first and this press does nothing, so
+ * a double press can't post twice.
+ */
+export async function bumpFromInteraction(
+  env: AppBindings, interaction: any, partyId: string, channelId: string, fromMessageId?: string,
+): Promise<string> {
+  const guildId = interaction.guild_id as string
+  const { userId } = extractMemberInfo(interaction)
+  const party = await parties.getParty(env.DB, guildId, partyId)
+  if (!party) return 'This party no longer exists.'
+  if (![...party.members, ...party.queue].some(m => m.userId === userId)) return "You're not in this party."
+
+  // The host can always bump; an unclaimed party has nobody to, so any member may.
+  const mayBump = party.ownerId === userId || parties.isUnclaimed(party)
+    || await can(env, guildId, actorFromInteraction(interaction), 'party.bump')
+  if (!mayBump) {
+    return "Only the party's host, or someone with the **Bump parties** permission, can bump the party."
+  }
+
+  // A bump that lost the race to a simultaneous one posts nothing: the party
+  // has already been moved to the bottom of the channel.
+  if ((fromMessageId !== undefined && party.embedMessageId !== fromMessageId)
+    || await repostPartyEmbed(env, party, channelId) === 'superseded') {
+    return 'This party was already bumped. Its newest post is the current one.'
+  }
+  return 'Party bumped.'
+}
