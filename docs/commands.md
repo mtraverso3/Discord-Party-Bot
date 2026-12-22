@@ -85,7 +85,7 @@ Only the party's host can use these.
 | `/party deny @user` | Remove a player from the queue |
 | `/party remove @user` | Remove a member |
 | `/party promote @user` | Make another member the host |
-| `/party bump` | Repost the embed at the bottom of the channel, like the **Bump** button on it (also anyone with the **Bump parties** permission) |
+| `/party bump` | Repost the embed at the bottom of the channel, like the **Bump** button on it (also members with the **Bump parties** permission, who can use the button on any party) |
 | `/party disband` | Disband the party |
 
 ## Rules check

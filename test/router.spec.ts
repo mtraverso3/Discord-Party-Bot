@@ -5,6 +5,7 @@ import * as parties from '../src/store/parties'
 import { publishRulesConfig, saveRulesGate } from '../src/store/rules'
 import { SETTINGS_DEFAULTS, saveGuildSettings } from '../src/store/settings'
 import { setGuildPermission } from '../src/store/permissions'
+import { addAdmin } from '../src/store/adminAuth'
 import { createTemplate } from '../src/store/templates'
 
 // Interactions that go through discord-hono's router, end to end: a signed
@@ -165,19 +166,51 @@ describe('party buttons read the party ID after the ";"', () => {
       expect(posts()).toHaveLength(1)
     })
 
+    it('lets a dashboard admin or Discord Administrator bump a party they are not in', async () => {
+      const g = guild()
+      await withEmbed(g)
+      await button(g, OTHER, 'party_bump;RTR001')
+      expect(lastReply()).toContain('**Bump parties**')
+
+      await addAdmin(env.DB, { guildId: g, userId: OTHER, displayName: 'Admin', addedBy: null })
+      await button(g, OTHER, 'party_bump;RTR001')
+      expect(lastReply()).toBe('Party bumped.')
+
+      const g2 = guild()
+      await withEmbed(g2)
+      await send({
+        type: 3, guild_id: g2, channel_id: '760000000000000001', message: { id: 'm1' },
+        member: { ...member(OTHER), permissions: '8' }, data: { component_type: 2, custom_id: 'party_bump;RTR001' },
+      })
+      expect(lastReply()).toBe('Party bumped.')
+      expect(posts()).toHaveLength(2)
+    })
+
+    it('lets members, but not outsiders, bump an unclaimed party', async () => {
+      const g = guild()
+      const created = await parties.createParty(env.DB, {
+        id: 'RTR001', guildId: g, name: 'Router', description: '', game: 'Other', owner: null, maxSize: 5,
+      })
+      if (!created.ok) throw new Error(created.message)
+      await parties.setEmbedMessage(env.DB, g, 'RTR001', 'm1', '760000000000000001')
+      await button(g, OTHER, 'party_bump;RTR001')
+      expect(posts()).toHaveLength(0)
+      await button(g, OTHER, 'party_join;RTR001')
+      await button(g, OTHER, 'party_bump;RTR001')
+      expect(lastReply()).toBe('Party bumped.')
+      expect(posts()).toHaveLength(1)
+    })
+
     it('needs the Bump parties permission from other members', async () => {
       const g = guild()
       await withEmbed(g)
       await setGuildPermission(env.DB, g, 'party.bump', { audience: 'granted', grants: [{ type: 'user', id: GRANTED }] }, null)
-      await button(g, GRANTED, 'party_bump;RTR001')
-      expect(lastReply()).toContain('not in this party')
-
       await button(g, OTHER, 'party_join;RTR001')
-      await button(g, GRANTED, 'party_join;RTR001')
       await button(g, OTHER, 'party_bump;RTR001')
       expect(lastReply()).toContain('**Bump parties**')
       expect(posts()).toHaveLength(0)
 
+      // Granted, and not in the party.
       await button(g, GRANTED, 'party_bump;RTR001')
       expect(lastReply()).toBe('Party bumped.')
       expect(posts()).toHaveLength(1)
