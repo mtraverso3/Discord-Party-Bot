@@ -144,8 +144,8 @@ export async function handleClaimButton(c: ComponentContext<AppEnv>) {
 }
 
 // ── Bump button (party_bump;<partyId>) ────────────────────────────────────────
-// Same rules as /party bump: you have to be in the party, and be its host or
-// have the Bump parties permission. The party stays in the channel it's in.
+// For the host and anyone with the Bump parties permission, who don't have to
+// be in the party. Members can bump an unclaimed one.
 
 export async function handleBumpButton(c: ComponentContext<AppEnv>) {
   return c.flags('EPHEMERAL').resDefer(async (c) => {

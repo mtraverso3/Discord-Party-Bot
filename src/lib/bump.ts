@@ -20,10 +20,10 @@ export async function bumpFromInteraction(
   const { userId } = extractMemberInfo(interaction)
   const party = await parties.getParty(env.DB, guildId, partyId)
   if (!party) return 'This party no longer exists.'
-  if (![...party.members, ...party.queue].some(m => m.userId === userId)) return "You're not in this party."
-
-  // The host can always bump; an unclaimed party has nobody to, so any member may.
-  const mayBump = party.ownerId === userId || parties.isUnclaimed(party)
+  // The host, and anyone with the permission (admins always have it), in the
+  // party or not. An unclaimed party has no host, so its own members may too.
+  const inParty = [...party.members, ...party.queue].some(m => m.userId === userId)
+  const mayBump = party.ownerId === userId || (parties.isUnclaimed(party) && inParty)
     || await can(env, guildId, actorFromInteraction(interaction), 'party.bump')
   if (!mayBump) {
     return "Only the party's host, or someone with the **Bump parties** permission, can bump the party."
